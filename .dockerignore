@@ -1,0 +1,9 @@
+.git
+.env*
+node_modules
+.next
+.data
+*.jsonl
+client_brief.md
+kickoff_transcript.md
+tms.md

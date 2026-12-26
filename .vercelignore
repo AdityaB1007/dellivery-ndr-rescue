@@ -1,0 +1,9 @@
+.env
+.env.*
+.data/
+*.jsonl
+client_brief.md
+kickoff_transcript.md
+tms.md
+*.sqlite*
+*.log

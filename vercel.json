@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["iad1"],
+  "daemons": {
+    "ndr-worker": {
+      "root": ".",
+      "entrypoint": "Dockerfile",
+      "resources": { "requests": { "memory": "1Gi" } },
+      "instances": { "iad1": 1 }
+    }
+  }
+}

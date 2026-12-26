@@ -1,0 +1,16 @@
+.env
+.env.*
+.env.local
+!.env.example
+.next/
+.vercel/
+node_modules/
+.data/
+*.sqlite*
+*.log
+*.tsbuildinfo
+client_brief.md
+kickoff_transcript.md
+ndr_events.jsonl
+sample_conversations.jsonl
+tms.md
