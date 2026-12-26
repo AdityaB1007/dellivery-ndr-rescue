@@ -189,6 +189,39 @@ test('normal chat tokens, disabled eval routes, and operator takeover are enforc
   assert.equal((await h.rescue.view(c.id, { share: c.share })).status, 'open');
 });
 
+test('release resumes the last unanswered customer message without duplicating it', async t => {
+  const ndr = sample('handoff-resume');
+  const h = await createAgentHarness({ initial: [ndr] });
+  t.after(() => h.store.close());
+  const auth = await h.rescue.register(key);
+  const [c] = await h.rescue.ingest(auth, [ndr]);
+  await h.rescue.operate(c.id, 'operator', 'claim');
+  await h.rescue.receive(c.id, 'Tomorrow morning please', { share: c.share });
+  await h.rescue.operate(c.id, 'operator', 'release');
+  await h.rescue.runDue();
+  await h.rescue.runDue();
+  const detail = await h.rescue.view(c.id, { ops: true });
+  assert.equal(detail.messages.filter(m => m.author === 'customer').length, 1);
+  assert.equal(detail.messages.filter(m => m.author === 'agent').length, 2);
+  assert.match(detail.messages.at(-1).text, /confirm/i);
+  assert.equal(h.transport.ledger.has(ndr.awb), false);
+});
+
+test('release does not reply again when the operator already answered', async t => {
+  const ndr = sample('handoff-answered');
+  const h = await createAgentHarness({ initial: [ndr] });
+  t.after(() => h.store.close());
+  const auth = await h.rescue.register(key);
+  const [c] = await h.rescue.ingest(auth, [ndr]);
+  await h.rescue.operate(c.id, 'operator', 'claim');
+  await h.rescue.receive(c.id, 'Tomorrow morning please', { share: c.share });
+  await h.rescue.operate(c.id, 'operator', 'reply', 'I will help with that.');
+  await h.rescue.operate(c.id, 'operator', 'release');
+  await h.rescue.runDue();
+  const detail = await h.rescue.view(c.id, { ops: true });
+  assert.equal(detail.messages.filter(m => m.author === 'agent').length, 1);
+});
+
 test('Groq receives only the allowlisted projection and emits typed intent', async t => {
   const h = await createAgentHarness();
   t.after(() => h.store.close());
