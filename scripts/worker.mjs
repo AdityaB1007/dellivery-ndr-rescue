@@ -17,14 +17,14 @@ export async function worker(runtime, { interval = 5000, pollEvery = 300_000, cl
       }
       if (pilotKey && !polling && now >= nextPoll) {
         nextPoll = now + pollEvery;
-        polling = rescue.poll(pilotKey).catch(async error => {
+        polling = rescue.poll(pilotKey, signal).catch(async error => {
           const code = error instanceof AppError && /^(tms_|unexpected_tms_|invalid_tms_)/.test(error.message)
             ? error.message : 'poll_unavailable';
           log.error('poll_failed', { code });
           await store.tx(tx => tx.put('system', 'poll_error', 'system', { at: clock(), code })).catch(() => {});
         }).finally(() => { polling = undefined; });
       }
-      await rescue.runDue();
+      await rescue.runDue({ deferDeliveryChecks: Boolean(polling) });
     } catch {
       log.error('background_job_failed');
     }

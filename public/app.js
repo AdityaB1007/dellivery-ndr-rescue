@@ -228,11 +228,13 @@ async function ops() {
       queue.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted' }, 'No conversations match these filters.')]));
       const pollError = data.health.pollError;
       failure.textContent = data.health.worker && Date.now() - data.health.worker.at < 90_000
-        ? (pollError && pollError.at > (data.health.poll?.at ?? 0) ? 'The latest TMS poll failed. Check the worker status.' : '')
+        ? (pollError && pollError.at > (data.health.poll?.at ?? 0)
+          ? `TMS poll interrupted (${pollError.code.replaceAll('_', ' ')}). The worker will retry from page ${data.health.pollCursor?.page ?? 1}.`
+          : '')
         : 'Worker heartbeat is unavailable or stale.';
       if (data.health.modelError && Date.now() - data.health.modelError.at < 3600_000) failure.textContent += ' Recent language model error: ' + data.health.modelError.code.replaceAll('_', ' ') + '.';
-      if (data.health.overdueWrites) failure.textContent += ` Pending write retries: ${data.health.overdueWrites}${data.health.overdueWrites === 100 ? '+' : ''}.`;
-      if (data.health.overdueDeliveryChecks) failure.textContent += ` Due delivery checks: ${data.health.overdueDeliveryChecks}${data.health.overdueDeliveryChecks === 100 ? '+' : ''}.`;
+      if (data.health.overdueWrites) failure.textContent += ` Pending write retries: ${data.health.overdueWrites}.`;
+      if (data.health.overdueDeliveryChecks) failure.textContent += ` Shipments waiting for a delivery-status check: ${data.health.overdueDeliveryChecks}.`;
     } catch (error) {
       if (error.status === 401) login();
       else failure.textContent = displayError(error);

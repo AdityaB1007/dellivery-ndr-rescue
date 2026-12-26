@@ -73,6 +73,28 @@ test('one reminder, then handoff with no browser traffic', async t => {
   assert.equal(c.timeline.filter(x => x.type === 'ops_handoff').length, 1);
 });
 
+test('resumes a failed TMS poll at the first uncommitted page', async t => {
+  const initial = Array.from({ length: 101 }, (_, index) => sample('resume-' + index));
+  let fail = true;
+  const requested = [];
+  const h = await createAgentHarness({ initial, fetcher: (transport, url, request) => {
+    const page = new URL(url).searchParams.get('page');
+    requested.push(page);
+    if (page === '2' && fail) return Response.json({}, { status: 504 });
+    return transport.fetch(url, request);
+  } });
+  t.after(() => h.store.close());
+  await assert.rejects(h.rescue.poll(demoKey), /tms_http_504/);
+  assert.equal((await h.rescue.queue(demoKey)).total, 50);
+  fail = false;
+  requested.length = 0;
+  assert.equal(await h.rescue.poll(demoKey), 3);
+  assert.deepEqual(requested, ['2', '3']);
+  const queue = await h.rescue.queue(demoKey);
+  assert.equal(queue.total, 101);
+  assert.equal(queue.health.poll.pages, 3);
+});
+
 test('STOP guards other shipments and operator outreach without crossing tenants', async t => {
   const initial = ['one', 'two', 'three', 'four'].map(sample);
   const h = await createAgentHarness({ initial });
