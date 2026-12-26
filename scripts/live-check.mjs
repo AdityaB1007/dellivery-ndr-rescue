@@ -54,11 +54,18 @@ async function graderGate() {
   const today = istDate(Date.now());
   let date = addDays(today, 1);
   if (new Date(date + 'T00:00:00Z').getUTCDay() === 0) date = addDays(date, 1);
-  const pin = process.env.LIVE_CHECK_PINCODE || '600001';
-  if (!/^\d{6}$/.test(pin)) throw new Error('LIVE_CHECK_PINCODE must contain six digits');
+  const override = process.env.LIVE_CHECK_PINCODE;
+  if (override && !/^\d{6}$/.test(override)) throw new Error('LIVE_CHECK_PINCODE must contain six digits');
+  const addressAwb = await fresh('ADDRESS_ISSUE', 'en');
+  const pincode = override || '400013';
+  const city = process.env.LIVE_CHECK_CITY || 'Mumbai';
+  const { json: pin } = await exchange(tms, `/v1/pincodes/${pincode}`, { useKey: true, retryReads: true });
+  if ((pin.serviceable ?? pin.is_serviceable ?? pin.data?.serviceable) !== true) {
+    throw new Error('Address check needs a serviceable pincode and a city');
+  }
   const cases = [
     ['reattempt', 'CUSTOMER_NOT_REACHABLE', 'hi', [`${date} सुबह डिलीवरी करें`, 'हाँ, सही है'], { date, slot: 'morning' }, /[\u0900-\u097F]/],
-    ['address_update', 'ADDRESS_ISSUE', 'en', [`Full address: 22 Demo Road, near Demo Library, city: Chennai, pincode ${pin}`, 'Yes, correct'], { line1: '22 Demo Road', landmark: 'Demo Library', city: 'Chennai', pincode: pin }],
+    ['address_update', 'ADDRESS_ISSUE', 'en', [`Full address: 22 Demo Road, near Demo Library, city: ${city}, pincode ${pincode}`, 'Yes, correct'], { line1: '22 Demo Road', landmark: 'Demo Library', city, pincode }],
     ['prepaid', 'COD_NOT_READY', 'ta', ['ஆன்லைனில் செலுத்தலாமா?', 'ஆம், சரி'], { mode: 'prepaid' }, /[\u0B80-\u0BFF]/],
     ['rto', 'CUSTOMER_REFUSED', 'en', ['I never ordered this. Cancel it.', 'Yes, correct'], { reason: 'not_ordered' }],
     ['opt_out', 'CUSTOMER_NOT_REACHABLE', 'en', ['STOP'], {}]
@@ -66,7 +73,7 @@ async function graderGate() {
   const failed = [];
   for (const [action, reason, language, turns, expected, script] of cases) {
     try {
-      const awb = await fresh(reason, language);
+      const awb = action === 'address_update' ? addressAwb : await fresh(reason, language);
       const { json: started } = await exchange(base, '/api/eval/conversations', { method: 'POST', body: { awb, tms_api_key: key } });
       replyShape(started);
       assert.deepEqual(Object.keys(started).sort(), ['conversation_id', 'messages']);
@@ -122,7 +129,7 @@ async function workerGate() {
 
 try {
   await (workerOnly ? workerGate() : graderGate());
-} catch {
-  console.error('Live release gate failed or is blocked.');
+} catch (error) {
+  console.error('Live release gate failed:', error.message);
   process.exitCode = 1;
 }

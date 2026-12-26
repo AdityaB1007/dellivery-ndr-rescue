@@ -41,7 +41,7 @@ Groq receives fixed topic labels and the proposed action type. The request conta
 | Browser rendering | Passed for synthetic takeover and release and for a live sandbox customer-chat reschedule. The live ops timeline was verified through its authenticated endpoint. |
 | Public GitHub repo and Vercel/Neon deployment | Blocked. GitHub authentication could not be validated in the restricted environment. Cloud deployment credentials were unavailable. |
 | Live Groq-assisted evaluation | Five new synthetic intent probes passed with the fixed topic labels, covering all four languages and two intents. Run `node --env-file-if-exists=.env scripts/model-check.mjs` to reproduce. The full labeled replay routes no turns to Groq. |
-| Public grader, all five real TMS actions | Pending. All five actions were exercised through the local orchestrator against the live sandbox. A public URL and independent grader tenant are still needed. |
+| Public grader, all five real TMS actions | Passed. An independent synthetic sandbox tenant exercised both public grader endpoints and verified the re-attempt, address update, prepaid conversion, RTO, and opt-out writes in TMS. The check also verified Hindi and Tamil reply scripts and suppression after STOP. |
 | Production daemon, real reminder and handoff | Blocked. A deployed app and pilot sandbox key were unavailable. |
 
 The production release is pending both live gates. Commands and required configuration are in the [README](../README.md).
