@@ -12,7 +12,7 @@ TMS NDR feed --poll--> Vercel worker --persist--> Neon Postgres
                       +---- TMS write-back
 ```
 
-The worker resumes paginated polling at the last committed page. Customer turns go through language detection, intent handling and structured validation. The agent proposes an action and requires confirmation. TMS writes are stored before dispatch and retried with the same idempotency key. The public evaluation hooks use the same conversation logic and the key supplied by the evaluator.
+The worker resumes paginated polling at the last committed page. Customer turns go through language detection, intent handling and structured validation. The agent proposes an action and requires confirmation. TMS writes are stored before dispatch and retried with the same idempotency key. The public evaluation hooks use the same conversation logic and the key supplied by the evaluator. The local instance runs the same web handler and worker in one process and can store state in SQLite.
 
 ## Data model
 
@@ -33,7 +33,9 @@ Neon stores records in a shared `records` table keyed by kind and identifier, wi
 - The public customer-chat demo creates a fresh synthetic shipment in a separate sandbox tenant, uses shipment-scoped suppression and excludes demo conversations from the pilot ops queue. Public starts are limited to 30 per hour.
 - Deterministic validation, templates and TMS execution limit what model output can change. Groq receives fixed topic labels, reducing exposure of private text but limiting its ability to interpret context.
 - The app tracks observed final shipment statuses for 30 days and shows coverage and uncertainty bounds. The dashboard counts NDR events, which can include multiple events per shipment. A comparable control and unique shipment outcomes are needed to measure return reduction.
+- The dashboard counts posted openers, opened chats, and customer replies separately. Cost per rescue reports the recorded pilot integration spend of ₹0 and an optional estimate supplied through `ESTIMATED_PILOT_RUPEES`.
 - Postgres transactions coordinate rate limits and durable state across the web service and worker. Vercel Hobby worker quotas and intermittent sandbox failures can delay background work.
-- STOP is stored across the tenant's shipments for a contact and prevents subsequent automated or operator outreach. Customer data remains in the encrypted transcript and is not printed in operational logs.
+- STOP records tenant-wide contact suppression and its acknowledgement in one transaction. Reminders and operator replies check suppression before publishing. The worker retries the current shipment's TMS opt-out.
+- Customer links carry the access token in the URL fragment. The browser sends it in the authorization header. Customer data stays in the encrypted transcript.
 
 The exact grader endpoints and setup instructions are in [README.md](README.md). Current verification and limitations are in [docs/acceptance.md](docs/acceptance.md).

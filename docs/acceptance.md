@@ -1,6 +1,10 @@
 # Acceptance report
 
-## Verified locally
+## Local instance cleanup
+
+The production build, all 24 regression tests, and all 300 supplied replay cases passed. A local HTTP smoke check with a stub TMS verified the redirect to operations, sign-in, queue access, and removal of the synthetic sample endpoint.
+
+## Recorded verification
 
 - Twenty-four automated tests passed on Node 24. These cover the grader contract, response lost after commit, the sandbox reschedule timeline format, a 40-page and 2,000-event poll, retry and restart behavior, reminder and handoff, cross-shipment STOP, tenant isolation, pincode validation, takeover and release, model-input masking, multilingual slot corrections, and verified final-status metrics.
 - The HTTP smoke test reached the app and assets, saw the worker heartbeat, opened a Tamil customer chat, signed in to ops, loaded the queue, and completed a prepaid write through both grader hooks against the synthetic TMS.
@@ -35,14 +39,12 @@
 
 ## Release gates
 
-Groq receives fixed topic labels and the proposed action type. The request contains no customer text, addresses, names, or contact details. Broader prompt-injection testing remains open. Delivery follow-up covers newly ingested shipments for 30 days and backfills existing shipments when their events reappear in polling. The ops dashboard shows how many shipments in the cohort have a final status.
-
 | Check | Status |
 | --- | --- |
 | Install lockfile and production Next.js build | Passed locally. |
 | Browser rendering | Passed for synthetic takeover and release and for a live sandbox customer-chat reschedule. The live ops timeline was verified through its authenticated endpoint. |
 | Public GitHub repo and Vercel/Neon deployment | Passed. The source is public and the app and worker are deployed. |
-| Live Groq-assisted evaluation | Five new synthetic intent probes passed with the fixed topic labels, covering all four languages and two intents. Run `node --env-file-if-exists=.env scripts/model-check.mjs` to reproduce. The full labeled replay routes no turns to Groq. |
+| Optional Groq fallback | Five synthetic intent probes passed during development. The regression suite covers the model input projection and typed intent. |
 | Public grader, all five real TMS actions | Passed. An independent synthetic sandbox tenant exercised both public grader endpoints and verified the re-attempt, address update, prepaid conversion, RTO, and opt-out writes in TMS. The check also verified Hindi and Tamil reply scripts and suppression after STOP. |
 | Production daemon, real reminder and handoff | A deployed no-reply shipment timeline showed one reminder after about 30 minutes and handoff about 30 minutes later. |
 

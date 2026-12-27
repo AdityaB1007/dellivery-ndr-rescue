@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { openStore } from '../lib/store.mjs';
 import { vault } from '../lib/security.mjs';
-import { demoEvent, demoTransport } from '../lib/demo.mjs';
+import { demoEvent, demoTransport } from './fake-tms.mjs';
 import { createTms } from '../lib/tms.mjs';
 import { createRescue } from '../lib/rescue.mjs';
 import { addDays, istDate } from '../lib/dialogue.mjs';

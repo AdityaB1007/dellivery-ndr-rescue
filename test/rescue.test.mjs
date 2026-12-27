@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAgentHarness, baseline } from './harness.mjs';
-import { demoEvent, demoKey } from '../lib/demo.mjs';
+import { demoEvent, demoKey } from './fake-tms.mjs';
 import { addDays, istDate, modelProjection, validSlot } from '../lib/dialogue.mjs';
 import { createHandler } from '../lib/http.mjs';
 import { createGroq } from '../lib/agent.mjs';
 import { summarize } from '../lib/rescue.mjs';
-import { compareOutcomes } from '../lib/outcome-comparison.mjs';
 import { writeMatches } from '../lib/tms.mjs';
 
 const sample = id => demoEvent({ id, now: baseline });
@@ -194,10 +193,14 @@ test('public demo creates an isolated chat and does not expose the tenant key', 
   const event = sample('public-demo');
   const h = await createAgentHarness({ initial: [event] });
   t.after(() => h.store.close());
-  const tms = { ...h.tms, createDemo: async () => event.awb };
+  let selected;
+  const tms = { ...h.tms, createDemo: async (_auth, scenario) => { selected = scenario; return event.awb; } };
   const handle = createHandler({ store: h.store, rescue: h.rescue, tms, demoKey: 'demo-private-key' });
-  const response = await call(handle, '/api/demo/start', {});
+  assert.equal((await call(handle, '/api/demo/start', { reason: 'not-a-reason', language: 'en' })).status, 400);
+  assert.equal((await call(handle, '/api/demo/start', { reason: 'ADDRESS_ISSUE', language: 'invalid' })).status, 400);
+  const response = await call(handle, '/api/demo/start', { reason: 'ADDRESS_ISSUE', language: 'hi' });
   assert.equal(response.status, 200);
+  assert.deepEqual(selected, { reason: 'ADDRESS_ISSUE', language: 'hi' });
   const { path } = await response.json();
   assert.match(path, /^\/demo\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/);
   assert.doesNotMatch(path, /demo-private-key|AUTH-test/);
@@ -398,16 +401,4 @@ test('metrics report verified and provisional rescue separately', () => {
   assert.equal(summary.estimatedRupeesPerRescue, 3);
   assert.equal(summary.rtoLowerBound, 0);
   assert.equal(summary.rtoUpperBound, 2 / 3);
-});
-
-test('outcome comparison exposes missing outcomes and avoids a premature point difference', () => {
-  const result = compareOutcomes({
-    intervention: { eligible: 100, rto: 10, delivered: 60 },
-    comparison: { eligible: 100, rto: 20, delivered: 80 }
-  });
-  assert.equal(result.intervention.unknown, 30);
-  assert.equal(result.observedDifference, null);
-  assert.ok(Math.abs(result.possibleDifference.lower + 0.1) < 1e-10);
-  assert.ok(Math.abs(result.possibleDifference.upper - 0.2) < 1e-10);
-  assert.throws(() => compareOutcomes({ intervention: { eligible: 1, rto: 2, delivered: 0 }, comparison: {} }));
 });

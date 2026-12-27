@@ -47,7 +47,6 @@ h3 { font-size: 1rem; }
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 1rem; min-width: 0; }
 .hero { background: #e7efdf; border: 1px solid #d9e5d3; padding: clamp(1.5rem, 6vw, 4.5rem); border-radius: 18px; display: grid; gap: 1rem; }
 .hero p { max-width: 43ch; }
-.demo-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .65rem; }
 .login { max-width: 400px; margin: 3rem auto; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: .6rem; }
 .metric { background: var(--paper); border: 1px solid var(--line); padding: .75rem .85rem; border-radius: 10px; }

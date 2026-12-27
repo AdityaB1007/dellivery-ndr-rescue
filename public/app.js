@@ -21,7 +21,8 @@ const alerts = {
   tms_rate_limited: 'The transport system is busy. Please try again shortly.',
   write_in_progress: 'The update is still processing. Please retry shortly.',
   tms_response_unavailable: 'The transport system has not confirmed the update. Please retry shortly.',
-  demo_busy: 'The demo is busy. Please try again later.'
+  demo_busy: 'The demo is busy. Please try again later.',
+  invalid_demo_scenario: 'Choose a valid delivery issue and language.'
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -78,14 +79,15 @@ function every(ms, fn) {
   setInterval(() => { if (!document.hidden) void fn(); }, ms);
 }
 
-async function home() {
-  const samples = el('div', { class: 'demo-links' });
+function home() {
   const feedback = note();
-  const demo = button('Try customer chat', async () => {
+  const reason = select(['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']);
+  const language = select(['en', 'hinglish', 'hi', 'ta']);
+  const demo = button('Start demo', async () => {
     demo.disabled = true;
     feedback.textContent = '';
     try {
-      const result = await request('/api/demo/start', { method: 'POST', body: {} });
+      const result = await request('/api/demo/start', { method: 'POST', body: { reason: reason.value, language: language.value } });
       location.href = result.path;
     } catch (error) {
       feedback.textContent = displayError(error);
@@ -95,15 +97,9 @@ async function home() {
   screen('NDR Rescue', el('main', { class: 'frame stack' },
     el('section', { class: 'hero' },
       el('h1', {}, 'Get failed deliveries moving again.'),
-      el('p', {}, 'Try a synthetic delivery conversation or open the operations queue.'),
-      el('div', { class: 'row' }, demo, link('Open operations', '/ops')), feedback),
-    samples));
-  try {
-    const data = await request('/api/demo');
-    samples.replaceChildren(...data.samples.map(item => link(`${getWord(item.language)} · ${getWord(item.reason)}`, item.path)));
-  } catch {
-    // Sample links exist only when the synthetic demo is enabled.
-  }
+      el('p', {}, 'Choose a delivery issue and language to explore a synthetic shipment.'),
+      el('div', { class: 'row' }, label('Delivery issue', reason), label('Language', language)),
+      el('div', { class: 'row' }, demo, link('Open operations', '/ops')), feedback)));
 }
 
 async function demoOps(id) {
@@ -113,6 +109,14 @@ async function demoOps(id) {
   const timeline = el('ul', { class: 'timeline' });
   const controls = el('div', { class: 'stack' });
   const feedback = note();
+  const suggestions = el('p', { class: 'muted' });
+  const examples = {
+    CUSTOMER_NOT_REACHABLE: 'Try asking for tomorrow morning, then confirm the proposed slot.',
+    ADDRESS_ISSUE: 'Try correcting the house or street, landmark, city, and six-digit pincode, then confirm.',
+    COD_NOT_READY: 'Try asking to pay online, then confirm the change.',
+    CUSTOMER_REFUSED: 'Try asking for a return, then confirm.',
+    FUTURE_DELIVERY_REQUESTED: 'Try choosing a new day and time, then confirm.'
+  };
   let lastState;
   async function command(name, body = {}) {
     try {
@@ -163,6 +167,7 @@ async function demoOps(id) {
   async function refresh() {
     try {
       const data = await request(`/api/demo/conversations/${id}`, { token });
+      suggestions.textContent = examples[data.reason] ?? '';
       const chatLink = `/chat/${id}#${token}`;
       banner.replaceChildren(el('div', {}, el('h2', {}, 'Synthetic shipment'), el('small', {}, getWord(data.reason))),
         el('div', { class: 'row' }, badge(data.status), el('a', { href: chatLink, class: 'button', target: '_blank', rel: 'noopener noreferrer' }, 'Open customer chat')));
@@ -180,8 +185,10 @@ async function demoOps(id) {
   }
   screen('Demo operations', el('main', { class: 'frame stack' },
     el('p', {}, 'This demo contains one synthetic shipment. Open the customer chat in another tab to try the conversation.'),
+    el('p', {}, 'As the customer, propose a change and confirm it. As the operator, try takeover, reply, or release. The timeline records decisions and sandbox write-back.'),
+    suggestions, link('Try another scenario', '/'),
     el('p', {}, 'To explore the full operations queue, filters, metrics, and brand settings with your own TMS sandbox, ',
-      el('a', { href: 'https://github.com/AdityaB1007/dellivery-ndr-rescue#run-the-local-demo', target: '_blank', rel: 'noopener noreferrer' }, 'set up your own instance'), '.'),
+      el('a', { href: 'https://github.com/AdityaB1007/dellivery-ndr-rescue#run-the-local-instance', target: '_blank', rel: 'noopener noreferrer' }, 'set up your own instance'), '.'),
     el('section', { class: 'panel stack' }, banner, messages, controls, feedback,
       el('details', { open: true }, el('summary', {}, 'Shipment timeline'), timeline))));
   await refresh();
