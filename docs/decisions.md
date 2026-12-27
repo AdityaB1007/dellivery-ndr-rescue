@@ -10,7 +10,7 @@ Each full judging workspace receives a new sandbox tenant and a scoped session. 
 
 ## Conversation policy
 
-Rules and templates handle known intents, confirmations, validation and replies. Groq classifies fixed topic labels only when rules return unknown. The model does not send TMS writes. An ambiguous message can lose useful context in the projection, so unfamiliar multilingual phrasing needs additional evaluation.
+Rules and templates handle known intents, confirmations, validation and replies. When rules return unknown, Groq receives an ordered projection of allowlisted words, topic labels and the pending action type, and returns typed intent and optional date/slot candidates. Unknown words and all numbers are redacted; this is conservative but can remove important context and is not a proof that no personal data can be inferred. The model cannot confirm or send TMS writes. All proposed actions still need deterministic validation and explicit customer confirmation.
 
 ## Failure recovery
 
@@ -22,4 +22,4 @@ The dashboard separates created chats, opens, replies, confirmed actions and kno
 
 ## Evaluation
 
-The 300 supplied conversations were used during development. The additional 26-case challenge is synthetic and development-authored. Neither score establishes independently measured generalization. See [evaluation.md](evaluation.md) for what each check measures and its limitations.
+The 300 supplied conversations were used during development. The additional 26-case and 72-case challenges are synthetic and development-authored. The latter was frozen in Git before its first run; a confirmation rule was then changed based on its results. None establishes independently measured generalization. See [evaluation.md](evaluation.md) for limitations.

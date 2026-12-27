@@ -2,6 +2,8 @@
 
 A failed shipment enters a WhatsApp-style web inbox through the TMS poller. The customer can confirm another delivery slot, correct the address, ask for prepaid payment, or confirm a return. The same conversation logic serves the grader and the web chat. The operations queue shows responses, write-back history, handoffs, and brand settings.
 
+**[Open the live sandbox app](https://dellivery-ndr-rescue-sage.vercel.app/)** · [Architecture](ARCHITECTURE.md) · [Evaluation details](docs/evaluation.md) · [Acceptance evidence](docs/acceptance.md)
+
 ## Live sandbox demo
 
 Open [the deployed app](https://dellivery-ndr-rescue-sage.vercel.app/) and select **Start full workspace**. The app creates an independent TMS sandbox tenant and progressively loads its NDR feed into the complete operations console. Select a shipment, open its customer chat, propose and confirm an action, and inspect the timeline. Filters, metrics, takeover, operator actions and per-brand settings are available. The workspace expires after eight hours.
@@ -12,11 +14,43 @@ To inspect the full operations queue, select **Run full operations locally** for
 
 The web chat link is shared manually. Creating a chat does not establish message delivery to the customer. A real rollout needs an approved delivery channel.
 
+![Live app landing page](docs/screenshots/home.png)
+![Synthetic customer chat](docs/screenshots/chat.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+  TMS[TMS sandbox] -->|poll NDR pages| Worker[Background worker]
+  Worker --> Store[(Postgres or SQLite)]
+  Store --> Agent[Conversation orchestrator]
+  Agent -->|redacted allowlisted context| Model[Optional Groq fallback]
+  Agent --> Chat[WhatsApp-style web chat]
+  Agent -->|confirmed, idempotent write| TMS
+  Store --> Ops[Ops queue, timeline and metrics]
+  Ops -->|takeover and brand rules| Agent
+```
+
+The model proposes intent and optional date/slot candidates; deterministic code validates them, checks brand permissions and serviceability, and requires an explicit customer confirmation. Write attempts are persisted and retried with the same idempotency key. The grader uses its own TMS key via the exact endpoints below. See [ARCHITECTURE.md](ARCHITECTURE.md) for data model, recovery and trade-offs.
+
+## Evidence at a glance
+
+| Check | Result and limit |
+| --- | --- |
+| Supplied pilot replay | 300 / 300; used during development and run without model calls. |
+| Frozen synthetic multilingual benchmark | 71 / 72; frozen before first use, but one rule was subsequently adjusted. One ambiguous date case remains unresolved. No model calls. |
+| Regression and fault checks | 32 tests passed, including seeded 500/429s, lost write response, concurrent confirmations, worker recovery and tenant isolation. |
+| Live sandbox | All five grader write outcomes passed; two workspaces rejected cross-access; one workspace imported 2,000 records. |
+| Real-world impact | No controlled measurement of reduced returns or independent customer-language accuracy yet. |
+
+See [evaluation notes](docs/evaluation.md) for methodology and limitations. CI runs the build, regressions and both public synthetic evaluation sets on pushes and pull requests.
+
 ## Run the local instance
 
 Use Node 24 and a dedicated TMS sandbox tenant. Copy `.env.example` to `.env`, then set `TMS_API_KEY`, a random `APP_SECRET` of at least 32 characters, and your own `OPS_PASSWORD`. From this directory, run:
 
 ```sh
+npm ci
 npm run local
 ```
 
@@ -38,7 +72,7 @@ Leave `DATABASE_URL` empty to use SQLite at `.data/local.sqlite`. Set `LOCAL_DB`
 ## AI usage log
 
 - OpenAI Codex was used during development for implementation, reviews, tests, documentation and deployment assistance. Test results and limitations are recorded in [docs/acceptance.md](docs/acceptance.md).
-- The running agent uses deterministic validation and response templates. Groq is an optional fallback for intent classification when rules return an unknown intent. The model receives fixed topic labels and the proposed action type. The application validates actions and requires customer confirmation before writing to TMS.
+- The running agent uses deterministic validation and response templates. When rules cannot classify a message, Groq can return structured intent and date/slot candidates from an ordered allowlisted vocabulary projection, topic labels and the pending action type. Unknown words and numbers are redacted locally. This reduces exposure but cannot guarantee that allowed words are non-identifying or that omitted context preserves meaning. Model output never supplies consent or executes TMS actions.
 
 ## Architecture
 
@@ -50,9 +84,16 @@ See [Architecture](ARCHITECTURE.md) for the worker, storage, TMS writes, and con
 npm test
 npm run eval -- /path/to/sample_conversations.jsonl
 node scripts/eval-independent.mjs
+npm run eval:frozen
 ```
 
 The replay uses the supplied private conversations and an in-memory fake TMS. It checks action payloads, silence handling, pincode rejection, and STOP, and reports accuracy by language and action. Use `--from=0 --to=100` to run a subset.
+
+The 72-case set is synthetic and developer-authored. Its CI gate requires at least 71 passes and no failures among expected no-write cases; it is a regression threshold, not an independent accuracy estimate. The 300 supplied records are not committed, so their replay runs locally rather than in public CI.
+
+## Cost assumptions
+
+The intended pilot uses free allowances for GitHub, Vercel, Neon and the optional Groq API. Availability and quotas are provider-controlled; exceeding an allowance can interrupt service or require a paid plan, so zero cost is not guaranteed for every workload. This deployment has a six-new-workspaces-per-hour cap, and a full feed can take several minutes to import when workspaces share the worker. Cost per rescued shipment requires actual provider spend and verified rescued shipments; neither a production cost nor a measured RTO reduction is claimed here.
 
 See the [discovery note](docs/discovery.md), [evaluation notes](docs/evaluation.md), and [acceptance report](docs/acceptance.md).
 

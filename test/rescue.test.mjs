@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAgentHarness, baseline } from './harness.mjs';
 import { demoEvent, demoKey } from './fake-tms.mjs';
-import { addDays, istDate, modelProjection, validSlot } from '../lib/dialogue.mjs';
+import { addDays, istDate, modelContext, modelProjection, validSlot } from '../lib/dialogue.mjs';
 import { createHandler } from '../lib/http.mjs';
 import { createGroq } from '../lib/agent.mjs';
 import { summarize } from '../lib/rescue.mjs';
@@ -359,10 +359,13 @@ test('Groq receives only the allowlisted projection and emits typed intent', asy
   const model = createGroq({ store: h.store, clock: h.clock, apiKey: 'synthetic', cap: 1, fetcher: async (url, opts) => {
     assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
     assert.doesNotMatch(opts.body, /priya|lotus|9876543210/i);
-    assert.deepEqual(JSON.parse(JSON.parse(opts.body).messages[1].content), { cues: ['delivery'], proposal: null });
-    return Response.json({ choices: [{ message: { content: '{"intent":"reattempt"}' } }] });
+    const projected = JSON.parse(JSON.parse(opts.body).messages[1].content);
+    assert.deepEqual(projected.cues, ['delivery']);
+    assert.match(projected.context, /can you deliver to/);
+    assert.equal(projected.proposal, null);
+    return Response.json({ choices: [{ message: { content: '{"intent":"reattempt","day_offset":1,"slot":"morning"}' } }] });
   } });
-  assert.equal(await model(input, {}), 'reattempt');
+  assert.deepEqual(await model(input, {}), { intent: 'reattempt', dayOffset: 1, slot: 'morning' });
   assert.equal(await model(input, {}), null);
 });
 
@@ -439,6 +442,27 @@ test('customer can change a proposed slot across four languages', async t => {
 
 test('model projection removes complete email and URL spans', () => {
   assert.deepEqual(modelProjection('pay@home.online https://pay.home.online please'), []);
+});
+
+test('model context keeps ordered safe words but removes identifiers and unknown address words', () => {
+  const projected = modelContext('Please do not deliver to Priya, 22 Lotus Road, 9876543210, priya@example.com https://example.com');
+  assert.match(projected, /please do not deliver to/);
+  assert.doesNotMatch(projected, /priya|lotus|road|9876543210|example|22/i);
+  assert.match(modelContext('कल सुबह नहीं शाम भेजें'), /कल सुबह नहीं शाम भेजें/u);
+  assert.match(modelContext('நாளை காலை இல்லை மாலை'), /நாளை காலை இல்லை மாலை/u);
+});
+
+test('model extracted slot is only a proposal until explicit confirmation', async t => {
+  const event = sample('model-entities');
+  const h = await createAgentHarness({ initial: [event], model: async () => ({ intent: 'reattempt', dayOffset: 1, slot: 'evening' }) });
+  t.after(() => h.store.close());
+  const { conversation_id: id } = await h.rescue.start(event.awb, key);
+  await h.rescue.receive(id, 'Could you arrange another time please', { grader: true });
+  assert.equal(h.transport.ledger.has(event.awb), false);
+  await h.rescue.receive(id, 'Yes', { grader: true });
+  const writes = h.transport.ledger.get(event.awb);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].payload.slot, 'evening');
 });
 
 test('a model confirmation cannot authorize a prompt injection', async t => {

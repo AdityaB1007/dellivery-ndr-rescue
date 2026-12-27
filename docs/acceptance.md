@@ -2,11 +2,11 @@
 
 ## Local instance cleanup
 
-The production build, 28 regression tests, and all 300 supplied replay cases passed. A local HTTP smoke check with a stub TMS verified the redirect to operations, sign-in, queue access, and removal of the synthetic sample endpoint.
+The production build, 32 regression tests, and all 300 supplied replay cases passed. A local HTTP smoke check with a stub TMS verified the redirect to operations, sign-in, queue access, and removal of the synthetic sample endpoint.
 
 ## Recorded verification
 
-- Twenty-eight automated tests passed on Node 24. These cover the grader contract, response lost after commit, the sandbox reschedule timeline format, a 40-page and 2,000-event poll, retry and restart behavior, reminder and handoff, cross-shipment STOP, tenant isolation, workspace import and expiry, demo rate limits, pincode validation, takeover and release, model-input masking, multilingual slot corrections, and verified final-status metrics.
+- Thirty-two automated tests passed on Node 24. These cover the grader contract, seeded transient faults, concurrent confirmation, response lost after commit, the sandbox reschedule timeline format, a 40-page and 2,000-event poll, retry and restart behavior, reminder and handoff, cross-shipment STOP, tenant isolation, workspace import and expiry, pincode validation, takeover and release, model-input masking, multilingual slot corrections, and verified final-status metrics.
 - The HTTP smoke test reached the app and assets, saw the worker heartbeat, opened a Tamil customer chat, signed in to ops, loaded the queue, and completed a prepaid write through both grader hooks against the synthetic TMS.
 - After dependencies were installed, the Next.js production build completed and the production server served the home, ops, chat, and static asset routes locally.
 - The deterministic replay passed all 300 supplied cases against synthetic shipments. This is an in-pack result, with no model calls or live TMS writes.
@@ -17,7 +17,7 @@ The production build, 28 regression tests, and all 300 supplied replay cases pas
 - A separate fresh live sandbox shipment was rescheduled through the rendered Edge customer chat. The ops endpoint recorded the committed write and resolved status, and a TMS read-back confirmed the same date and morning slot.
 - In a separate live sandbox tenant, the rendered browser flow rejected a malformed PIN, retained the address and landmark when the customer corrected it, and confirmed the address update. The prepaid flow also completed through the rendered browser.
 - A fresh synthetic NDR in the deployed pilot tenant passed worker ingestion, takeover, a customer message, release, one agent proposal, customer confirmation, the ops write timeline, and TMS re-attempt read-back. This used the deployed HTTP endpoints.
-- On the current deployment, two independent full workspaces imported initial shipments; cross-workspace conversation access was rejected, and a rendered customer chat produced a committed TMS write. A separate sandbox tenant passed all five public grader write outcomes. This browser check did not by itself verify the complete feed import.
+- On the deployment, two independent full workspaces imported initial shipments; cross-workspace conversation access was rejected, and a rendered customer chat produced a committed TMS write. A separate sandbox tenant passed all five public grader write outcomes. Another workspace completed a 2,000-record import and reached ready; import was slow while other workspaces were active.
 
 | Language | Passed |
 | --- | ---: |
@@ -45,7 +45,7 @@ The production build, 28 regression tests, and all 300 supplied replay cases pas
 | Install lockfile and production Next.js build | Passed locally. |
 | Browser rendering | Passed for synthetic takeover and release and for a live sandbox customer-chat reschedule. The live ops timeline was verified through its authenticated endpoint. |
 | Public GitHub repo and Vercel/Neon deployment | Passed. The source is public and the app and worker are deployed. |
-| Optional Groq fallback | Five synthetic intent probes passed during development. The regression suite covers the model input projection and typed intent. |
+| Optional Groq fallback | The revised structured schema was exercised with a small number of synthetic English, Hindi, Hinglish and Tamil prompts. This is not an accuracy evaluation; see [evaluation.md](evaluation.md). |
 | Public grader, all five real TMS actions | Passed. An independent synthetic sandbox tenant exercised both public grader endpoints and verified the re-attempt, address update, prepaid conversion, RTO, and opt-out writes in TMS. The check also verified Hindi and Tamil reply scripts and suppression after STOP. |
 | Production daemon, real reminder and handoff | A deployed no-reply shipment timeline showed one reminder after about 30 minutes and handoff about 30 minutes later. |
 

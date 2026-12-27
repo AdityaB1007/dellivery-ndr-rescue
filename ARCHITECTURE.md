@@ -13,7 +13,7 @@ flowchart LR
     Web <--> DB
     Web --> Agent[Conversation orchestrator]
     Agent --> Rules[Rules and validation]
-    Agent -->|fixed topic labels| Groq[Groq intent fallback]
+    Agent -->|allowlisted, redacted ordered words| Groq[Groq structured fallback]
     Agent -->|confirmed writes| TMS
     Worker -->|recover writes and status checks| TMS
 ```
@@ -68,7 +68,7 @@ The ops timeline records decisions and write events. Worker heartbeat, polling e
 ## Trade-offs and measurement
 
 - The web chat is an allowed demo channel. Links and reminders are not delivered to a customer's phone by this project.
-- Deterministic templates and validation constrain model behavior. Groq receives topic labels rather than customer text, which reduces data exposure but loses context. Its impact on unseen multilingual conversations has not been established.
+- Deterministic templates, validation and explicit confirmation constrain model behavior. Groq receives an ordered allowlisted projection, topic labels and the pending action type; unknown words, numbers, URLs and email addresses are replaced before transmission. This reduces exposure but cannot guarantee that every allowed word is non-identifying, and omitted context may alter meaning. Model-produced date and slot candidates remain proposals, not consent. Accuracy on independently collected multilingual conversations is unmeasured.
 - The 300 supplied conversations were used during development. The separately authored challenge set is synthetic and is not an independently annotated customer sample.
 - Final outcomes are checked for 30 days. The dashboard reports known outcomes and bounds for unknowns. It counts NDR events, including repeated events for a shipment. A comparable control group and unique-shipment follow-up are necessary to measure a reduction in RTO.
 - The worker uses a shared Postgres request budget per TMS key. Sandbox outages, free-tier quotas and the single workspace import worker can delay imports. Six new workspaces are permitted per hour.

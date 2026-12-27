@@ -12,6 +12,7 @@
     "worker": "node --env-file-if-exists=.env scripts/worker.mjs",
     "test": "node --test test/*.test.mjs",
     "eval": "node scripts/eval.mjs",
+    "eval:frozen": "node scripts/eval-frozen.mjs --min-passed=71",
     "live:check": "node --env-file-if-exists=.env scripts/live-check.mjs"
   },
   "dependencies": {
