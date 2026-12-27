@@ -75,6 +75,7 @@ h3 { font-size: 1rem; }
 .composer input { width: 100%; }
 .timeline { margin: 0; padding: 0 0 0 .95rem; color: var(--muted); font-size: .85rem; max-height: 210px; overflow: auto; }
 .timeline li { padding: .15rem 0; }
+.walkthrough { margin: 0; padding-left: 1.3rem; display: grid; gap: .4rem; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: .45rem; }
 details { border-top: 1px solid var(--line); padding-top: .65rem; }
 summary { cursor: pointer; font-weight: 650; margin-bottom: .55rem; }

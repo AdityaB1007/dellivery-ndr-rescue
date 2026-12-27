@@ -87,8 +87,19 @@ function home() {
     demo.disabled = true;
     feedback.textContent = '';
     try {
-      const result = await request('/api/demo/start', { method: 'POST', body: { reason: reason.value, language: language.value } });
-      location.href = result.path;
+      const reasons = [reason.value, ...['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED'].filter(value => value !== reason.value)].slice(0, 3);
+      const shipments = [];
+      for (const issue of reasons) {
+        try {
+          const result = await request('/api/demo/start', { method: 'POST', body: { reason: issue, language: language.value } });
+          shipments.push({ path: result.path, reason: issue, language: language.value });
+          sessionStorage.setItem('demoShipments', JSON.stringify(shipments));
+        } catch (error) {
+          if (!shipments.length) throw error;
+          break;
+        }
+      }
+      location.href = shipments[0].path;
     } catch (error) {
       feedback.textContent = displayError(error);
       demo.disabled = false;
@@ -97,9 +108,14 @@ function home() {
   screen('NDR Rescue', el('main', { class: 'frame stack' },
     el('section', { class: 'hero' },
       el('h1', {}, 'Get failed deliveries moving again.'),
-      el('p', {}, 'Choose a delivery issue and language to explore a synthetic shipment.'),
+      el('p', {}, 'Choose a delivery issue and language to explore a small queue of synthetic shipments.'),
       el('div', { class: 'row' }, label('Delivery issue', reason), label('Language', language)),
-      el('div', { class: 'row' }, demo, link('Open operations', '/ops')), feedback)));
+      el('div', { class: 'row' }, demo, link('Open operations', '/ops')), feedback),
+    el('section', { class: 'panel stack' }, el('h2', {}, 'How to try the demo'),
+      el('ol', { class: 'walkthrough' },
+        el('li', {}, 'Choose a delivery issue and language, then select Start demo.'),
+        el('li', {}, 'Open customer chat in the next screen. Send a request and confirm the proposed outcome.'),
+        el('li', {}, 'Return to the demo operations tab to see the conversation and shipment timeline. Try Take over to reply as an operator.')))));
 }
 
 async function demoOps(id) {
@@ -110,6 +126,30 @@ async function demoOps(id) {
   const controls = el('div', { class: 'stack' });
   const feedback = note();
   const suggestions = el('p', { class: 'muted' });
+  const queue = el('div', { class: 'queue-list' });
+  let shipments = [];
+  try {
+    const stored = JSON.parse(sessionStorage.getItem('demoShipments') ?? '[]');
+    if (Array.isArray(stored)) shipments = stored.filter(item => typeof item.path === 'string' && /^\/demo\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/.test(item.path)).slice(0, 3);
+  } catch {
+    shipments = [];
+  }
+  if (!shipments.some(item => item.path === `/demo/${id}#${token}`)) {
+    shipments = [{ path: `/demo/${id}#${token}` }];
+  }
+  async function refreshQueue() {
+    const entries = await Promise.all(shipments.map(async item => {
+      const [path, share] = item.path.split('#');
+      const conversationId = path.split('/').at(-1);
+      try {
+        const data = await request(`/api/demo/conversations/${conversationId}`, { token: share });
+        return link(`${getWord(data.reason)} · ${getWord(data.language)} · ${getWord(data.status)}`, item.path, 'queue-item');
+      } catch {
+        return link('Shipment unavailable', item.path, 'queue-item');
+      }
+    }));
+    queue.replaceChildren(...entries);
+  }
   const examples = {
     CUSTOMER_NOT_REACHABLE: 'Try asking for tomorrow morning, then confirm the proposed slot.',
     ADDRESS_ISSUE: 'Try correcting the house or street, landmark, city, and six-digit pincode, then confirm.',
@@ -184,15 +224,23 @@ async function demoOps(id) {
     }
   }
   screen('Demo operations', el('main', { class: 'frame stack' },
-    el('p', {}, 'This demo contains one synthetic shipment. Open the customer chat in another tab to try the conversation.'),
-    el('p', {}, 'As the customer, propose a change and confirm it. As the operator, try takeover, reply, or release. The timeline records decisions and sandbox write-back.'),
-    suggestions, link('Try another scenario', '/'),
-    el('p', {}, 'To explore the full operations queue, filters, metrics, and brand settings with your own TMS sandbox, ',
-      el('a', { href: 'https://github.com/AdityaB1007/dellivery-ndr-rescue#run-the-local-instance', target: '_blank', rel: 'noopener noreferrer' }, 'set up your own instance'), '.'),
+    el('section', { class: 'panel stack' }, el('h2', {}, 'Explore the pilot'),
+      el('p', {}, 'This demo contains synthetic shipments. Try different delivery issues and languages, open a customer chat, and use the operations controls to take over or review the timeline.'),
+      el('p', {}, 'I kept full ops access in the local instance so each reviewer can use their own credentials and sandbox. This avoids publishing a shared password or exposing the pilot queue and its TMS controls on a public link.'),
+      el('p', {}, 'To explore the full queue, filters, metrics, and brand settings with your own TMS sandbox, ',
+        el('a', { href: 'https://github.com/AdityaB1007/dellivery-ndr-rescue#run-the-local-instance', target: '_blank', rel: 'noopener noreferrer' }, 'run the local instance'), '.'),
+      el('h3', {}, 'Demo shipments'), queue),
+    el('section', { class: 'panel stack' }, el('h2', {}, 'Try the conversation'),
+      el('p', {}, 'Open customer chat below. After you send and confirm a request, return to this tab to see the conversation and shipment timeline.'),
+      suggestions,
+      el('p', { class: 'muted' }, 'To reply as an operator, select Take over, send a reply, then select Release to resume the agent.')),
+    link('Try another scenario', '/'),
     el('section', { class: 'panel stack' }, banner, messages, controls, feedback,
       el('details', { open: true }, el('summary', {}, 'Shipment timeline'), timeline))));
   await refresh();
+  await refreshQueue();
   every(4000, refresh);
+  every(15000, refreshQueue);
 }
 
 async function chat(segment) {
@@ -265,6 +313,10 @@ function login(error) {
   const submit = el('button', { type: 'submit', class: 'primary' }, 'Sign in');
   screen('Operations', el('main', { class: 'frame' }, el('section', { class: 'login panel stack' },
     el('h1', {}, 'Ops sign-in'),
+    ...(['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? [
+      el('p', {}, 'New to the workflow? ', el('a', { href: 'https://dellivery-ndr-rescue-sage.vercel.app/', target: '_blank', rel: 'noopener noreferrer' }, 'Try the guided live demo'), ' first, then return here to explore your own queue.'),
+      el('p', { class: 'muted' }, 'Sign in with any operator name and the OPS_PASSWORD configured for this instance.')
+    ] : []),
     el('form', { class: 'stack', onsubmit: async event => {
       event.preventDefault();
       submit.disabled = true;
@@ -459,6 +511,12 @@ async function ops() {
   screen('Operations', el('main', { class: 'frame stack' },
     el('div', { class: 'row spread' }, el('div', { class: 'stack' }, el('h1', {}, 'Delivery operations')),
       button('Sign out', async () => { await request('/api/ops/logout', { method: 'POST', body: {} }); location.reload(); })),
+    el('section', { class: 'panel' }, el('details', {}, el('summary', {}, 'How to use the operations console'),
+      el('ol', { class: 'walkthrough' },
+        el('li', {}, 'Select a shipment in the conversation queue to review its messages and timeline.'),
+        el('li', {}, 'Open its customer chat to try a conversation. Return here to see updates.'),
+        el('li', {}, 'Select Take over to reply or record a confirmed outcome. Select Release to return the conversation to the agent.'),
+        el('li', {}, 'Use the filters, metrics, and brand configuration to explore the wider queue.')))),
     metrics, statsNote, failure,
     el('div', { class: 'ops-grid' },
       el('section', { class: 'panel stack' }, el('h2', {}, 'Conversation queue'), el('div', { class: 'filters' }, status, brand, reason, language),
