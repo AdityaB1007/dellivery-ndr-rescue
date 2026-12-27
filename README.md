@@ -4,7 +4,7 @@ A failed shipment enters a WhatsApp-style web inbox through the TMS poller. The 
 
 ## Live sandbox demo
 
-Open [the deployed app](https://dellivery-ndr-rescue-sage.vercel.app/) and choose **Open operations**. Sign in using an operator name and the ops password supplied through the submission's private credential channel. In the queue, open an eligible conversation and select **Open chat** to access its shareable customer link. Share that link with the person playing the customer. Ask them to propose a delivery slot and confirm it. The ops conversation displays the resulting TMS write and timeline.
+Open [the deployed app](https://dellivery-ndr-rescue-sage.vercel.app/) and choose **Open operations**. Sign in using an operator name and the configured deployment `OPS_PASSWORD`. In the queue, open an eligible conversation and select **Open chat** to access its shareable customer link. Share that link with the person playing the customer. Ask them to propose a delivery slot and confirm it. The ops conversation displays the resulting TMS write and timeline.
 
 The web chat link is shared manually. Creating a chat does not establish message delivery to the customer. A real rollout needs an approved delivery channel.
 
@@ -19,6 +19,23 @@ npm run local
 Open **http://127.0.0.1:3000** for five synthetic shipment chats. Sign in at **/ops** with any operator name and the demo password **demo-delivery**. Use the queue to claim a shipment, reply, write a confirmed outcome, and open the customer chat in a second tab. The local command starts both the app and worker and keeps state in `.data/pilot.sqlite`. It needs no installed npm packages or external accounts.
 
 For a short local silence demo, set `DEMO_MODE=true` and `DEMO_SILENCE_MS=5000` in `.env` and use a fresh local database path through `LOCAL_DB`. A silent chat gets one reminder, then moves to the handoff queue five seconds later. Normal deployments use 30 minutes for each interval.
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| TMS polling, pagination, rate limiting, retries, idempotent writes and timeline | Implemented. The deployed grader has verified all five sandbox write outcomes. |
+| English, Hinglish, Hindi and Tamil chat, address serviceability, prepaid, STOP and human takeover | Implemented. A deployed synthetic handoff and reschedule was verified through the chat and ops APIs. |
+| One reminder and ops handoff | Implemented. One deployed no-reply timeline showed both 30-minute stages. The reminder appears in the web chat. |
+| Ops metrics, brand configuration and evaluation | Implemented. Final-outcome coverage and unknowns are shown. A reduction in RTO has not been measured. |
+| Customer link delivery | Manual sharing for the demo. Automated outbound delivery is not integrated. |
+| Voice fallback | Not implemented. |
+
+## AI usage log
+
+- OpenAI Codex was used during development for implementation, reviews, tests, documentation and deployment assistance. Test results and limitations are recorded in [docs/acceptance.md](docs/acceptance.md).
+- The running agent uses deterministic validation and response templates. Groq is an optional fallback for intent classification when rules return an unknown intent. The model receives fixed topic labels and the proposed action type. The application validates actions and requires customer confirmation before writing to TMS.
+- The 300 supplied examples and the 24 newly authored synthetic examples passed deterministic replay with zero model turns. Five additional synthetic Groq intent probes passed across the supported languages. Broader independent customer evaluation remains open.
 
 ## Architecture
 
