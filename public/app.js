@@ -83,6 +83,8 @@ function home() {
   const feedback = note();
   const reason = select(['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']);
   const language = select(['en', 'hinglish', 'hi', 'ta']);
+  reason.setAttribute('aria-label', 'Delivery issue');
+  language.setAttribute('aria-label', 'Language');
   const demo = button('Start demo', async () => {
     demo.disabled = true;
     feedback.textContent = '';
