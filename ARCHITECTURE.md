@@ -18,7 +18,7 @@ flowchart LR
     Worker -->|recover writes and status checks| TMS
 ```
 
-The production web handler and daemon share Postgres. The local command runs the web server and worker together with SQLite or Postgres. The public workspace creates an independent official TMS sandbox tenant. Its feed imports progressively, so the first page is usable before the full scan completes. The short customer-chat demo uses a separate configured sandbox tenant. Evaluation hooks use the evaluator's own key and do not need an operator session.
+The production web handler and daemon share Postgres. The local command runs the web server and worker together with SQLite or Postgres. The public workspace creates an independent official TMS sandbox tenant. Its feed imports progressively, so the first page is usable before the full scan completes. Evaluation hooks use the evaluator's own key and do not need an operator session.
 
 | Entry point | Access and scope |
 | --- | --- |

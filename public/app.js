@@ -21,9 +21,7 @@ const alerts = {
   tms_rate_limited: 'The transport system is busy. Please try again shortly.',
   write_in_progress: 'The update is still processing. Please retry shortly.',
   tms_response_unavailable: 'The transport system has not confirmed the update. Please retry shortly.',
-  demo_busy: 'The demo is busy. Please try again later.',
-  workspace_busy: 'The judging workspace limit has been reached. Please try again later.',
-  invalid_demo_scenario: 'Choose a valid delivery issue and language.'
+  workspace_busy: 'The judging workspace limit has been reached. Please try again later.'
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -93,46 +91,19 @@ function home() {
       workspace.disabled = false;
     }
   }, true);
-  const reason = select(['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']);
-  const language = select(['en', 'hinglish', 'hi', 'ta']);
-  reason.setAttribute('aria-label', 'Delivery issue');
-  language.setAttribute('aria-label', 'Language');
-  const demo = button('Start demo', async () => {
-    demo.disabled = true;
-    feedback.textContent = '';
-    try {
-      const reasons = [reason.value, ...['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED'].filter(value => value !== reason.value)].slice(0, 3);
-      const shipments = [];
-      for (const issue of reasons) {
-        try {
-          const result = await request('/api/demo/start', { method: 'POST', body: { reason: issue, language: language.value } });
-          shipments.push({ path: result.path, reason: issue, language: language.value });
-          sessionStorage.setItem('demoShipments', JSON.stringify(shipments));
-        } catch (error) {
-          if (!shipments.length) throw error;
-          break;
-        }
-      }
-      location.href = shipments[0].path;
-    } catch (error) {
-      feedback.textContent = displayError(error);
-      demo.disabled = false;
-    }
-  }, true);
   screen('NDR Rescue', el('main', { class: 'frame stack' },
     el('section', { class: 'hero' },
       el('h1', {}, 'Get failed deliveries moving again.'),
-      el('p', {}, 'Choose a delivery issue and language to explore a small queue of synthetic shipments.'),
-      el('div', { class: 'row' }, label('Delivery issue', reason), label('Language', language)),
-      el('div', { class: 'row' }, workspace, demo, link('Run full operations locally', '/setup')), feedback),
+      el('p', {}, 'Explore the operations queue and customer conversations in your own TMS sandbox workspace.'),
+      el('div', { class: 'row' }, workspace, link('Run full operations locally', '/setup')), feedback),
     el('section', { class: 'panel stack' },
       el('h2', {}, 'Full judging workspace'),
       el('p', {}, 'Start an independent TMS sandbox workspace to explore the full operations queue, filters, metrics, brand settings, conversations, and write-backs. Shipments load progressively. Each workspace expires after eight hours.')),
-    el('section', { class: 'panel stack' }, el('h2', {}, 'How to try the demo'),
+    el('section', { class: 'panel stack' }, el('h2', {}, 'How to use the workspace'),
       el('ol', { class: 'walkthrough' },
-        el('li', {}, 'Choose a delivery issue and language, then select Start demo.'),
-        el('li', {}, 'Open customer chat in the next screen. Send a request and confirm the proposed outcome.'),
-        el('li', {}, 'Return to the demo operations tab to see the conversation and shipment timeline. Try Take over to reply as an operator.')))));
+        el('li', {}, 'Select Start full workspace and wait for shipments to load.'),
+        el('li', {}, 'Select a shipment, open its customer chat, and confirm a proposed outcome.'),
+        el('li', {}, 'Return to operations to review the timeline, try takeover, and explore filters and metrics.')))));
 }
 
 function setup() {
@@ -157,132 +128,7 @@ function setup() {
       el('div', { class: 'row' },
         el('a', { href: 'http://127.0.0.1:3000/ops', class: 'button primary', target: '_blank', rel: 'noopener noreferrer' }, 'Open local operations'),
         el('a', { href: 'https://github.com/AdityaB1007/dellivery-ndr-rescue#run-the-local-instance', class: 'button', target: '_blank', rel: 'noopener noreferrer' }, 'View setup in README'))),
-    link('Back to demo', '/')));
-}
-
-async function demoOps(id) {
-  const token = location.hash.slice(1);
-  const banner = el('div', { class: 'row spread' });
-  const messages = el('div', { class: 'chat-body', role: 'log', 'aria-label': 'Shipment messages' });
-  const timeline = el('ul', { class: 'timeline' });
-  const controls = el('div', { class: 'stack' });
-  const feedback = note();
-  const suggestions = el('p', { class: 'muted' });
-  const queue = el('div', { class: 'queue-list' });
-  let shipments = [];
-  try {
-    const stored = JSON.parse(sessionStorage.getItem('demoShipments') ?? '[]');
-    if (Array.isArray(stored)) shipments = stored.filter(item => typeof item.path === 'string' && /^\/demo\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/.test(item.path)).slice(0, 3);
-  } catch {
-    shipments = [];
-  }
-  if (!shipments.some(item => item.path === `/demo/${id}#${token}`)) {
-    shipments = [{ path: `/demo/${id}#${token}` }];
-  }
-  async function refreshQueue() {
-    const entries = await Promise.all(shipments.map(async item => {
-      const [path, share] = item.path.split('#');
-      const conversationId = path.split('/').at(-1);
-      try {
-        const data = await request(`/api/demo/conversations/${conversationId}`, { token: share });
-        return link(`${getWord(data.reason)} · ${getWord(data.language)} · ${getWord(data.status)}`, item.path, 'queue-item');
-      } catch {
-        return link('Shipment unavailable', item.path, 'queue-item');
-      }
-    }));
-    queue.replaceChildren(...entries);
-  }
-  const examples = {
-    CUSTOMER_NOT_REACHABLE: 'Try asking for tomorrow morning, then confirm the proposed slot.',
-    ADDRESS_ISSUE: 'Try correcting the house or street, landmark, city, and six-digit pincode, then confirm.',
-    COD_NOT_READY: 'Try asking to pay online, then confirm the change.',
-    CUSTOMER_REFUSED: 'Try asking for a return, then confirm.',
-    FUTURE_DELIVERY_REQUESTED: 'Try choosing a new day and time, then confirm.'
-  };
-  let lastState;
-  async function command(name, body = {}) {
-    try {
-      await request(`/api/demo/conversations/${id}/${name}`, { method: 'POST', body, token });
-      feedback.textContent = '';
-      await refresh();
-    } catch (error) {
-      feedback.textContent = displayError(error);
-    }
-  }
-  function renderControls(data) {
-    if (['closed', 'resolved', 'opted_out'].includes(data.status)) {
-      controls.replaceChildren();
-      return;
-    }
-    if (!data.owner) {
-      controls.replaceChildren(button('Take over', () => void command('claim'), true));
-      return;
-    }
-    const reply = el('textarea', { placeholder: 'Write a reply', 'aria-label': 'Operator reply', maxlength: 1300 });
-    const send = button('Send reply', async () => {
-      if (!reply.value.trim()) return;
-      await command('reply', { text: reply.value });
-      reply.value = '';
-    }, true);
-    const action = select(data.allowedActions, 'Select an action', drawFields);
-    const fields = el('div', { class: 'field-grid' });
-    const apply = el('button', { type: 'submit' }, 'Apply confirmed outcome');
-    function drawFields() {
-      const field = (name, caption, type = 'text') => label(caption, el('input', { name, type, required: true }));
-      const slots = select(['morning', 'afternoon', 'evening']);
-      slots.name = 'slot';
-      const reasons = select(['customer_refused', 'not_ordered']);
-      reasons.name = 'reason';
-      fields.replaceChildren(...(action.value === 'reattempt' ? [field('date', 'Delivery date (IST)', 'date'), label('Time slot', slots)]
-        : action.value === 'address_update' ? [field('line1', 'House or street'), field('landmark', 'Landmark'), field('city', 'City'), field('pincode', 'Pincode')]
-        : action.value === 'rto' ? [label('Return reason', reasons)] : []));
-      apply.disabled = !action.value;
-    }
-    drawFields();
-    const actionForm = el('form', { class: 'stack', onsubmit: async event => {
-      event.preventDefault();
-      await command('action', { action: action.value, body: Object.fromEntries(new FormData(event.currentTarget)) });
-    } }, action, fields, apply);
-    controls.replaceChildren(reply, el('div', { class: 'row' }, send, button('Release', () => void command('release'))),
-      el('details', {}, el('summary', {}, 'Write a confirmed outcome'), actionForm));
-  }
-  async function refresh() {
-    try {
-      const data = await request(`/api/demo/conversations/${id}`, { token });
-      suggestions.textContent = examples[data.reason] ?? '';
-      const chatLink = `/chat/${id}#${token}`;
-      banner.replaceChildren(el('div', {}, el('h2', {}, 'Synthetic shipment'), el('small', {}, getWord(data.reason))),
-        el('div', { class: 'row' }, badge(data.status), el('a', { href: chatLink, class: 'button', target: '_blank', rel: 'noopener noreferrer' }, 'Open customer chat')));
-      renderMessages(messages, data.messages);
-      timeline.replaceChildren(...data.timeline.map(item => el('li', {}, time(item.at), ' · ', item.type.replaceAll('_', ' '),
-        item.action ? ` · ${getWord(item.action)}` : '')));
-      const state = JSON.stringify([data.status, data.owner, data.allowedActions]);
-      if (state !== lastState) {
-        lastState = state;
-        renderControls(data);
-      }
-    } catch (error) {
-      feedback.textContent = displayError(error);
-    }
-  }
-  screen('Demo operations', el('main', { class: 'frame stack' },
-    el('section', { class: 'panel stack' }, el('h2', {}, 'Explore the pilot'),
-      el('p', {}, 'This demo contains synthetic shipments. Try different delivery issues and languages, open a customer chat, and use the operations controls to take over or review the timeline.'),
-      el('p', {}, 'For the full queue, filters, metrics, and brand settings, select Start full workspace on the home page. Each workspace has its own sandbox and expires after eight hours.'),
-      el('p', {}, 'To use your own TMS sandbox and credentials, ',
-        el('a', { href: 'https://github.com/AdityaB1007/dellivery-ndr-rescue#run-the-local-instance', target: '_blank', rel: 'noopener noreferrer' }, 'run the local instance'), '.'),
-      el('h3', {}, 'Demo shipments'), queue),
-    el('section', { class: 'panel stack' }, el('h2', {}, 'Try the conversation'),
-      el('p', {}, 'Open customer chat below. After you send and confirm a request, return to this tab to see the conversation and shipment timeline.'),
-      suggestions,
-      el('p', { class: 'muted' }, 'To reply as an operator, select Take over, send a reply, then select Release to resume the agent.')),
-    link('Try another scenario', '/'),
-    el('section', { class: 'panel stack' }, banner, messages, controls, feedback,
-      el('details', { open: true }, el('summary', {}, 'Shipment timeline'), timeline))));
-  await refresh();
-  await refreshQueue();
-  every(4000, refresh);
-  every(15000, refreshQueue);
+    link('Back to home', '/')));
 }
 
 async function chat(segment) {
@@ -356,7 +202,7 @@ function login(error) {
   screen('Operations', el('main', { class: 'frame' }, el('section', { class: 'login panel stack' },
     el('h1', {}, 'Ops sign-in'),
     ...(['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? [
-      el('p', {}, 'New to the workflow? ', el('a', { href: 'https://dellivery-ndr-rescue-sage.vercel.app/', target: '_blank', rel: 'noopener noreferrer' }, 'Try the guided live demo'), ' first, then return here to explore your own queue.'),
+      el('p', {}, 'New to the workflow? ', el('a', { href: 'https://dellivery-ndr-rescue-sage.vercel.app/', target: '_blank', rel: 'noopener noreferrer' }, 'Try the live workspace'), ' first, then return here to explore your own queue.'),
       el('p', { class: 'muted' }, 'Sign in with any operator name and the OPS_PASSWORD configured for this instance.')
     ] : []),
     el('form', { class: 'stack', onsubmit: async event => {
@@ -578,6 +424,5 @@ async function ops() {
 
 if (location.pathname === '/ops') void ops();
 else if (location.pathname === '/setup') setup();
-else if (location.pathname.startsWith('/demo/')) void demoOps(location.pathname.split('/')[2] ?? '');
 else if (location.pathname.startsWith('/chat/')) void chat(location.pathname.split('/')[2] ?? '');
 else void home();

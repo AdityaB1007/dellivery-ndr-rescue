@@ -24,6 +24,17 @@ function call(handle, path, body) {
   }));
 }
 
+test('retired demo API is unavailable and historical demo records stay out of ops', async t => {
+  const event = sample('retired-demo');
+  const h = await createAgentHarness({ initial: [event] });
+  t.after(() => h.store.close());
+  const auth = await h.rescue.register(key);
+  await h.rescue.ingest(auth, [event], 'demo');
+  assert.equal((await h.rescue.queue(key)).total, 0);
+  const handle = createHandler({ store: h.store, rescue: h.rescue, tms: h.tms });
+  assert.equal((await call(handle, '/api/demo/start', {})).status, 404);
+});
+
 test('judge workspaces import records and isolate ops and brand settings', async t => {
   const event = sample('workspace-record');
   const h = await createAgentHarness({ initial: [event] });
@@ -277,45 +288,6 @@ test('normal chat tokens, disabled eval routes, and operator takeover are enforc
   const reply = await h.rescue.receive(c.id, 'Tomorrow morning', { share: c.share });
   assert.match(reply.messages[0].text, /confirm/i);
   assert.equal((await h.rescue.view(c.id, { share: c.share })).status, 'open');
-});
-
-test('public demo creates an isolated chat and does not expose the tenant key', async t => {
-  const event = sample('public-demo');
-  const h = await createAgentHarness({ initial: [event] });
-  t.after(() => h.store.close());
-  let selected;
-  const tms = { ...h.tms, createDemo: async (_auth, scenario) => { selected = scenario; return event.awb; } };
-  const handle = createHandler({ store: h.store, rescue: h.rescue, tms, demoKey: 'demo-private-key' });
-  assert.equal((await call(handle, '/api/demo/start', { reason: 'not-a-reason', language: 'en' })).status, 400);
-  assert.equal((await call(handle, '/api/demo/start', { reason: 'ADDRESS_ISSUE', language: 'invalid' })).status, 400);
-  const response = await call(handle, '/api/demo/start', { reason: 'ADDRESS_ISSUE', language: 'hi' });
-  assert.equal(response.status, 200);
-  assert.deepEqual(selected, { reason: 'ADDRESS_ISSUE', language: 'hi' });
-  const { path } = await response.json();
-  assert.match(path, /^\/demo\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/);
-  assert.doesNotMatch(path, /demo-private-key|AUTH-test/);
-  const [chatPath, token] = path.split('#');
-  const id = chatPath.split('/').at(-1);
-  const view = await h.rescue.demoView(id, token);
-  assert.equal(view.status, 'open');
-  await assert.rejects(h.rescue.demoView(id, 'wrong-token'), { status: 404 });
-  await h.rescue.demoOperate(id, token, 'claim', {});
-  const reply = await h.rescue.receive(id, 'Tomorrow morning please', { share: token });
-  assert.equal(reply.messages.length, 0);
-  await h.rescue.demoOperate(id, token, 'release', {});
-  await h.rescue.runDue();
-  assert.match((await h.rescue.demoView(id, token)).messages.at(-1).text, /confirm/i);
-  assert.equal((await h.rescue.queue('demo-private-key')).total, 0);
-});
-
-test('public demo rate limit returns the actual remaining wait', async t => {
-  const h = await createAgentHarness();
-  t.after(() => h.store.close());
-  await h.store.tx(tx => tx.put('system', 'demo_starts', 'system', { times: Array(90).fill(Date.now() - 1000) }));
-  const handle = createHandler({ store: h.store, rescue: h.rescue, tms: h.tms, demoKey: 'demo-private-key' });
-  const response = await call(handle, '/api/demo/start', {});
-  assert.equal(response.status, 429);
-  assert.ok(Number(response.headers.get('retry-after')) > 3500);
 });
 
 test('release resumes the last unanswered customer message without duplicating it', async t => {

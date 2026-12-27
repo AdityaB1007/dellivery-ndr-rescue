@@ -4,13 +4,11 @@ A failed shipment enters a WhatsApp-style web inbox through the TMS poller. The 
 
 **[Open the live sandbox app](https://dellivery-ndr-rescue-sage.vercel.app/)** · [Architecture](ARCHITECTURE.md) · [Evaluation details](docs/evaluation.md) · [Acceptance evidence](docs/acceptance.md)
 
-## Live sandbox demo
+## Live sandbox workspace
 
 Open [the deployed app](https://dellivery-ndr-rescue-sage.vercel.app/) and select **Start full workspace**. The app creates an independent TMS sandbox tenant and progressively loads its NDR feed into the complete operations console. Select a shipment, open its customer chat, propose and confirm an action, and inspect the timeline. Filters, metrics, takeover, operator actions and per-brand settings are available. The workspace expires after eight hours.
 
-For a shorter experience, choose a delivery issue and language and select **Start demo**. This creates up to three synthetic shipments in a separate sandbox tenant. Open a customer chat in another tab, propose a change, and confirm it to exercise the agent, timeline and sandbox write-back without an ops login.
-
-To inspect the full operations queue, select **Run full operations locally** for setup instructions, then sign in to your local instance using an operator name and your chosen `OPS_PASSWORD`. An operator can open and share a shipment's customer chat, take over, and inspect the TMS write timeline.
+To use your own TMS tenant locally, select **Run full operations locally** for setup instructions, then sign in using an operator name and your chosen `OPS_PASSWORD`. An operator can open and share a shipment's customer chat, take over, and inspect the TMS write timeline.
 
 The web chat link is shared manually. Creating a chat does not establish message delivery to the customer. A real rollout needs an approved delivery channel.
 
@@ -39,7 +37,7 @@ The model proposes intent and optional date/slot candidates; deterministic code 
 | --- | --- |
 | Supplied pilot replay | 300 / 300; used during development and run without model calls. |
 | Frozen synthetic multilingual benchmark | 71 / 72; frozen before first use, but one rule was subsequently adjusted. One ambiguous date case remains unresolved. No model calls. |
-| Regression and fault checks | 32 tests passed, including seeded 500/429s, lost write response, concurrent confirmations, worker recovery and tenant isolation. |
+| Regression and fault checks | 31 tests passed, including seeded 500/429s, lost write response, concurrent confirmations, worker recovery and tenant isolation. |
 | Live sandbox | All five grader write outcomes passed; two workspaces rejected cross-access; one workspace imported 2,000 records. |
 | Real-world impact | No controlled measurement of reduced returns or independent customer-language accuracy yet. |
 
@@ -66,7 +64,7 @@ Leave `DATABASE_URL` empty to use SQLite at `.data/local.sqlite`. Set `LOCAL_DB`
 | English, Hinglish, Hindi and Tamil chat, address serviceability, prepaid, STOP and human takeover | Implemented. A deployed synthetic handoff and reschedule was verified through the chat and ops APIs. |
 | One reminder and ops handoff | Implemented. One deployed no-reply timeline showed both 30-minute stages. The reminder appears in the web chat. |
 | Ops metrics, brand configuration and evaluation | Implemented. Final-outcome coverage and unknowns are shown. A reduction in RTO has not been measured. |
-| Customer link delivery | Manual sharing for the demo. Automated outbound delivery is not integrated. |
+| Customer link delivery | Manual sharing for the sandbox. Automated outbound delivery is not integrated. |
 | Voice fallback | Not implemented. |
 
 ## AI usage log
@@ -102,7 +100,7 @@ See the [discovery note](docs/discovery.md), [evaluation notes](docs/evaluation.
 1. Create a dedicated TMS sandbox tenant with `POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants` and a JSON body such as `{"name":"Dellivery NDR Rescue demo"}`. Use a different tenant for live grader verification.
 2. In a network-enabled checkout, run `npm install`, commit the generated lockfile, run `npm test` and `npm run build`, then publish the code to a new public GitHub Free repository. Keep the client brief, kickoff transcript, original data, local database, and credentials out of version control.
 3. Import the repo into Vercel Hobby. Set Next.js and Node 24 for the production deployment. Configure `DATABASE_URL` with a Neon Postgres connection that can create the `records` table, `APP_SECRET` with at least 32 random characters, `OPS_PASSWORD`, and the pilot `TMS_API_KEY`. Set `ENABLE_EVAL_API=true` on the grader deployment and add `GROQ_API_KEY` if you want model fallback. Check `/api/health` for advancing `workerAt` and `polledAt` values.
-   To enable the public customer-chat demo, create a separate TMS sandbox tenant and set its key as `DEMO_TMS_API_KEY`. The demo is limited to 90 synthetic shipment creations per hour, with up to three per demo session. Its conversations are excluded from the pilot ops queue. Set `JUDGE_WORKSPACE_ENABLED=true` to enable independent full workspaces on the official sandbox. Workspace creation is limited to six per hour.
+   Set `JUDGE_WORKSPACE_ENABLED=true` to enable independent full workspaces on the official sandbox. Workspace creation is limited to six per hour.
 4. The public grader routes use the JSON formats below. Test them without Vercel login or a protection-bypass header. The ops console uses its separate sign-in. A booth demo can open a fresh shipment from the queue and share its customer link.
 5. Run `npm run live:check` with `LIVE_APP_URL`, `LIVE_EVAL_TMS_KEY`, and, if needed, `LIVE_CHECK_PINCODE` for a serviceable six-digit PIN. This creates synthetic NDRs in the challenge sandbox and inspects the real shipment timeline for the five write outcomes. Run `npm run live:check -- --worker` with `LIVE_APP_URL`, `LIVE_PILOT_TMS_KEY` (the daemon's sandbox tenant), and `LIVE_OPS_PASSWORD`. Close all app tabs during the worker check. It takes about 70 minutes at the real timer settings and checks for one reminder and ops handoff. Publish the result only after both gates pass.
 
