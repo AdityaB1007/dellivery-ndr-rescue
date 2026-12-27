@@ -20,6 +20,8 @@ npm run local
 
 Open **http://127.0.0.1:3000** for five synthetic shipment chats. Sign in at **/ops** with any operator name and the demo password **demo-delivery**. Use the queue to claim a shipment, reply, write a confirmed outcome, and open the customer chat in a second tab. The local command starts both the app and worker and keeps state in `.data/pilot.sqlite`. It needs no installed npm packages or external accounts.
 
+To use your own TMS sandbox with the complete operations console, install dependencies with `npm install`, copy `.env.example` to `.env`, set your sandbox `TMS_API_KEY`, a random `APP_SECRET` of at least 32 characters, and your own `OPS_PASSWORD`. For local SQLite set `LOCAL_SQLITE=true`. Leave `DATABASE_URL` empty unless using Postgres. Run `npm run local` and open `http://127.0.0.1:3000/ops`. The worker imports the sandbox NDR feed and the ops console signs in with the password you configured. An optional `GROQ_API_KEY` enables the model fallback.
+
 For a short local silence demo, set `DEMO_MODE=true` and `DEMO_SILENCE_MS=5000` in `.env` and use a fresh local database path through `LOCAL_DB`. A silent chat gets one reminder, then moves to the handoff queue five seconds later. Normal deployments use 30 minutes for each interval.
 
 ## Feature status

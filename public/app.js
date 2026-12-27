@@ -180,6 +180,8 @@ async function demoOps(id) {
   }
   screen('Demo operations', el('main', { class: 'frame stack' },
     el('p', {}, 'This demo contains one synthetic shipment. Open the customer chat in another tab to try the conversation.'),
+    el('p', {}, 'To explore the full operations queue, filters, metrics, and brand settings with your own TMS sandbox, ',
+      el('a', { href: 'https://github.com/AdityaB1007/dellivery-ndr-rescue#run-the-local-demo', target: '_blank', rel: 'noopener noreferrer' }, 'set up your own instance'), '.'),
     el('section', { class: 'panel stack' }, banner, messages, controls, feedback,
       el('details', { open: true }, el('summary', {}, 'Shipment timeline'), timeline))));
   await refresh();
