@@ -2,7 +2,7 @@
 
 ## Verified locally
 
-- Twenty-two automated tests passed on Node 24. These cover the grader contract, response lost after commit, the sandbox reschedule timeline format, a 40-page and 2,000-event poll, retry and restart behavior, reminder and handoff, cross-shipment STOP, tenant isolation, pincode validation, takeover and release, model-input masking, scheduling rules, confirmation, an injected model confirmation, and metrics including an unrescued shipment.
+- Twenty-four automated tests passed on Node 24. These cover the grader contract, response lost after commit, the sandbox reschedule timeline format, a 40-page and 2,000-event poll, retry and restart behavior, reminder and handoff, cross-shipment STOP, tenant isolation, pincode validation, takeover and release, model-input masking, multilingual slot corrections, and verified final-status metrics.
 - The HTTP smoke test reached the app and assets, saw the worker heartbeat, opened a Tamil customer chat, signed in to ops, loaded the queue, and completed a prepaid write through both grader hooks against the synthetic TMS.
 - After dependencies were installed, the Next.js production build completed and the production server served the home, ops, chat, and static asset routes locally.
 - The deterministic replay passed all 300 supplied cases against synthetic shipments. This is an in-pack result, with no model calls or live TMS writes.
@@ -12,6 +12,7 @@
 - An isolated synthetic demo was exercised in Edge. Operator takeover and release changed the displayed status, the customer received and confirmed a proposed slot, and ops showed the resolved conversation and committed-write timeline.
 - A separate fresh live sandbox shipment was rescheduled through the rendered Edge customer chat. The ops endpoint recorded the committed write and resolved status, and a TMS read-back confirmed the same date and morning slot.
 - In a separate live sandbox tenant, the rendered browser flow rejected a malformed PIN, retained the address and landmark when the customer corrected it, and confirmed the address update. The prepaid flow also completed through the rendered browser.
+- A fresh synthetic NDR in the deployed pilot tenant passed worker ingestion, takeover, a customer message, release, one agent proposal, customer confirmation, the ops write timeline, and TMS re-attempt read-back. This used the deployed HTTP endpoints.
 
 | Language | Passed |
 | --- | ---: |

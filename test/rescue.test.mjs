@@ -287,6 +287,28 @@ test('qualified or conflicting multilingual requests do not confirm a pending ac
   }
 });
 
+test('customer can change a proposed slot across four languages', async t => {
+  const cases = [
+    ['en', 'Tomorrow morning please', 'No, evening instead', 'Yes'],
+    ['hinglish', 'Kal subah bhejo', 'Nahi shaam', 'Haan'],
+    ['hi', 'कल सुबह भेजें', 'नहीं शाम', 'हाँ'],
+    ['ta', 'நாளை காலை அனுப்புங்கள்', 'இல்லை மாலை', 'ஆம்']
+  ];
+  for (const [language, initial, correction, confirmation] of cases) {
+    const ndr = demoEvent({ id: 'correction-' + language, language, now: baseline });
+    const h = await createAgentHarness({ initial: [ndr] });
+    t.after(() => h.store.close());
+    const { conversation_id: id } = await h.rescue.start(ndr.awb, key);
+    await h.rescue.receive(id, initial, { grader: true });
+    await h.rescue.receive(id, correction, { grader: true });
+    await h.rescue.receive(id, confirmation, { grader: true });
+    const writes = h.transport.ledger.get(ndr.awb) ?? [];
+    assert.equal(writes.length, 1, language);
+    assert.equal(writes[0].type, 'reattempt_scheduled', language);
+    assert.equal(writes[0].payload.slot, 'evening', language);
+  }
+});
+
 test('model projection removes complete email and URL spans', () => {
   assert.deepEqual(modelProjection('pay@home.online https://pay.home.online please'), []);
 });
@@ -311,6 +333,29 @@ test('a shipment without an action gets a final status check', async t => {
   await h.rescue.runDue();
   const rows = await h.store.tx(tx => tx.list('conversation'));
   assert.equal(summarize(rows).rtoRate, 1);
+});
+
+test('only verified final statuses contribute to RTO metrics', async t => {
+  const events = ['final-delivered', 'final-rto', 'final-pending'].map(sample);
+  const h = await createAgentHarness({ initial: events });
+  t.after(() => h.store.close());
+  for (const event of events) await h.rescue.start(event.awb, key);
+  h.transport.events.get(events[0].awb).status = 'DELIVERED';
+  h.transport.events.get(events[1].awb).status = 'RTO_DELIVERED';
+  h.transport.events.get(events[2].awb).status = 'RTO_CONFIRMED';
+  h.advance(5 * 60_000);
+  await h.rescue.runDue();
+  await h.rescue.runDue();
+  const rows = await h.store.tx(tx => tx.list('conversation'));
+  const metrics = summarize(rows);
+  assert.equal(metrics.finalStatusCount, 2);
+  assert.equal(metrics.rtoCount, 1);
+  assert.equal(metrics.unknownFinalStatus, 1);
+  assert.equal(metrics.rtoRate, 0.5);
+  assert.equal(metrics.rtoLowerBound, 1 / 3);
+  assert.equal(metrics.rtoUpperBound, 2 / 3);
+  const pending = rows.find(row => !row.deliveryStatus);
+  assert.equal((await h.store.tx(tx => tx.get('delivery_check', pending.id))).nextAt > h.clock(), true);
 });
 
 test('metrics report verified and provisional rescue separately', () => {

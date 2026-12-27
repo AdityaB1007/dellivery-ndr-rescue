@@ -2,6 +2,12 @@
 
 A failed shipment enters a WhatsApp-style web inbox through the TMS poller. The customer can confirm another delivery slot, correct the address, ask for prepaid payment, or confirm a return. The same conversation logic serves the grader and the web chat. The operations queue shows responses, write-back history, handoffs, and brand settings.
 
+## Live sandbox demo
+
+Open [the deployed app](https://dellivery-ndr-rescue-sage.vercel.app/) and choose **Open operations**. Sign in using an operator name and the ops password supplied through the submission's private credential channel. In the queue, open an eligible conversation and select **Open chat** to access its shareable customer link. Share that link with the person playing the customer. Ask them to propose a delivery slot and confirm it. The ops conversation displays the resulting TMS write and timeline.
+
+The web chat link is shared manually. Creating a chat does not establish message delivery to the customer. A real rollout needs an approved delivery channel.
+
 ## Run the local demo
 
 Use Node 24. From this directory, run:
