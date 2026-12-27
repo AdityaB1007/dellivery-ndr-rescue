@@ -196,13 +196,13 @@ async function ops() {
   let detailRefresh;
   function renderMetrics(m) {
     const cards = [
-      ['Contacted', number(m.contacted)], ['Opened', number(m.opened)], ['Responded', number(m.responded)],
+      ['Chats created', number(m.contacted)], ['Opened', number(m.opened)], ['Responded', number(m.responded)],
       ['Resolved', number(m.resolved)], ['Median resolution', m.medianMinutes === null ? '—' : number(m.medianMinutes) + ' min'],
       ['Provisional rescue', percent(m.provisionalRate)], ['Verified rescue', percent(m.verifiedRate)],
       ['Cost per rescue', m.actualRupeesPerRescue === null ? '—' : '₹' + number(m.actualRupeesPerRescue)]
     ];
     metrics.replaceChildren(...cards.map(([key, value]) => el('div', { class: 'metric' }, el('small', {}, key), el('strong', {}, value))));
-    statsNote.textContent = `${m.outreachWithin30} within 30 min · ${m.eligible} eligible · RTO ${percent(m.rtoRate)} (${m.finalStatusCount}/${m.shipmentCount} final statuses) · Re-attempt success ${percent(m.reattemptSuccess)} · Cost basis: ${m.costBasis} · Estimated ₹/rescue: ${number(m.estimatedRupeesPerRescue)}`;
+    statsNote.textContent = `${m.outreachWithin30} openers within 30 min · ${m.eligible} eligible NDR events · RTO among known outcomes ${percent(m.rtoRate)} (${m.rtoCount}/${m.finalStatusCount}) · Final outcomes ${m.finalStatusCount}/${m.shipmentCount} · RTO range with unknown outcomes ${percent(m.rtoLowerBound)}–${percent(m.rtoUpperBound)} · Re-attempt success ${percent(m.reattemptSuccess)} · Cost basis: ${m.costBasis} · Estimated ₹/rescue: ${number(m.estimatedRupeesPerRescue)}`;
   }
   async function refreshQueue() {
     if (queueLoading) return;

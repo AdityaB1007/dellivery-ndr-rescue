@@ -3,10 +3,11 @@ import { openStore } from '../lib/store.mjs';
 import { vault } from '../lib/security.mjs';
 import { createAgentHarness, measureCase } from '../test/harness.mjs';
 import { createGroq } from '../lib/agent.mjs';
+import { unseenConversations } from '../test/unseen-conversations.mjs';
 
 const positional = process.argv.slice(2).find(arg => !arg.startsWith('--'));
 const file = positional ?? 'sample_conversations.jsonl';
-const input = (await readFile(file, 'utf8')).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
+const input = process.argv.includes('--unseen') ? unseenConversations : (await readFile(file, 'utf8')).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
 const selected = process.argv.find(arg => arg.startsWith('--case='));
 const start = Math.max(0, Number(process.argv.find(arg => arg.startsWith('--from='))?.slice(7)) || 0);
 const end = Number(process.argv.find(arg => arg.startsWith('--to='))?.slice(5)) || input.length;

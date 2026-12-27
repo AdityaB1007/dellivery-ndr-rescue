@@ -6,6 +6,7 @@ import { addDays, istDate, modelProjection, validSlot } from '../lib/dialogue.mj
 import { createHandler } from '../lib/http.mjs';
 import { createGroq } from '../lib/agent.mjs';
 import { summarize } from '../lib/rescue.mjs';
+import { compareOutcomes } from '../lib/outcome-comparison.mjs';
 import { writeMatches } from '../lib/tms.mjs';
 
 const sample = id => demoEvent({ id, now: baseline });
@@ -268,6 +269,24 @@ test('polite words alone do not authorize a pending write', async t => {
   }
 });
 
+test('qualified or conflicting multilingual requests do not confirm a pending action', async t => {
+  const cases = [
+    ['en', 'Yes, but not tomorrow'],
+    ['hinglish', 'Haan lekin kal nahi'],
+    ['hi', 'हाँ लेकिन कल नहीं'],
+    ['ta', 'ஆம் ஆனால் நாளை வேண்டாம்']
+  ];
+  for (const [language, text] of cases) {
+    const ndr = demoEvent({ id: 'qualified-' + language, language, now: baseline });
+    const h = await createAgentHarness({ initial: [ndr] });
+    t.after(() => h.store.close());
+    const { conversation_id: id } = await h.rescue.start(ndr.awb, key);
+    await h.rescue.receive(id, 'Tomorrow morning please', { grader: true });
+    await h.rescue.receive(id, text, { grader: true });
+    assert.equal(h.transport.ledger.has(ndr.awb), false, language);
+  }
+});
+
 test('model projection removes complete email and URL spans', () => {
   assert.deepEqual(modelProjection('pay@home.online https://pay.home.online please'), []);
 });
@@ -307,4 +326,18 @@ test('metrics report verified and provisional rescue separately', () => {
   assert.equal(summary.reattemptSuccess, 1);
   assert.equal(summary.actualRupeesPerRescue, 0);
   assert.equal(summary.estimatedRupeesPerRescue, 3);
+  assert.equal(summary.rtoLowerBound, 0);
+  assert.equal(summary.rtoUpperBound, 2 / 3);
+});
+
+test('outcome comparison exposes missing outcomes and avoids a premature point difference', () => {
+  const result = compareOutcomes({
+    intervention: { eligible: 100, rto: 10, delivered: 60 },
+    comparison: { eligible: 100, rto: 20, delivered: 80 }
+  });
+  assert.equal(result.intervention.unknown, 30);
+  assert.equal(result.observedDifference, null);
+  assert.ok(Math.abs(result.possibleDifference.lower + 0.1) < 1e-10);
+  assert.ok(Math.abs(result.possibleDifference.upper - 0.2) < 1e-10);
+  assert.throws(() => compareOutcomes({ intervention: { eligible: 1, rto: 2, delivered: 0 }, comparison: {} }));
 });

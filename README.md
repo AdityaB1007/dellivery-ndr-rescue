@@ -34,9 +34,20 @@ The ops metrics distinguish opener posted, chat opened, and customer responded. 
 npm test
 npm run eval -- /path/to/sample_conversations.jsonl
 npm run eval -- /path/to/sample_conversations.jsonl --groq
+npm run eval -- --unseen
 ```
 
 The rule-based replay uses an isolated synthetic shipment and injected IST clock. It checks action payloads, both scheduled silence stages, pincode rejection ordering, STOP, and safety behaviors. Results include outcome accuracy by language and action. The Groq run needs a Groq Free key in `.env`. Only ambiguous turns use Groq. Use `--from=0 --to=100` to run a bounded group. Model coverage and call limits are reported separately from accuracy. Keep the supplied fixtures private and enable Groq Zero Data Retention in the Groq Console.
+
+The separate `--unseen` set contains 24 newly authored synthetic conversations, six per language. These are development checks rather than independently collected customer conversations. The report shows how many turns reached Groq.
+
+The dashboard displays final-outcome coverage, RTO among known outcomes, and lower and upper bounds across NDR events. Multiple events for the same shipment are counted separately. Outcomes without a known result remain unknown, including those still outstanding after the 30-day tracking window. The sandbox alone cannot establish that returns were reduced. For a rollout, obtain final shipment counts over the same follow-up window for an intervention group and a comparable control group. Run `node scripts/compare-outcomes.mjs path/to/aggregate.json` with aggregate counts in this form:
+
+```json
+{"intervention":{"eligible":0,"delivered":0,"rto":0},"comparison":{"eligible":0,"delivered":0,"rto":0}}
+```
+
+The comparison reports missing outcomes and bounds. Its difference is descriptive, and a causal conclusion needs an appropriate control and assignment process. Use unique shipments rather than NDR events when preparing the aggregate counts.
 
 See the [discovery note](docs/discovery.md) and the [acceptance report](docs/acceptance.md).
 
