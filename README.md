@@ -6,7 +6,7 @@ A failed shipment enters a WhatsApp-style web inbox through the TMS poller. The 
 
 Open [the deployed app](https://dellivery-ndr-rescue-sage.vercel.app/), choose a delivery issue and language, and select **Start demo**. This creates up to three fresh synthetic shipments in a separate TMS sandbox tenant and shows their demo queue and operations view. Open a customer chat in another tab, propose a change, and confirm it to exercise the agent, timeline, and sandbox write-back without an ops login. The demo operations view supports takeover, release, replies and confirmed outcomes for each synthetic shipment. Use **Try another scenario** to start a new set.
 
-To inspect the full operations queue, select **Open operations** and sign in using an operator name and the configured deployment `OPS_PASSWORD`. An operator can open and share a shipment's customer chat, take over, and inspect the TMS write timeline.
+To inspect the full operations queue, select **Run full operations locally** for setup instructions, then sign in to your local instance using an operator name and your chosen `OPS_PASSWORD`. An operator can open and share a shipment's customer chat, take over, and inspect the TMS write timeline.
 
 The web chat link is shared manually. Creating a chat does not establish message delivery to the customer. A real rollout needs an approved delivery channel.
 

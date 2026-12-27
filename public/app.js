@@ -112,12 +112,37 @@ function home() {
       el('h1', {}, 'Get failed deliveries moving again.'),
       el('p', {}, 'Choose a delivery issue and language to explore a small queue of synthetic shipments.'),
       el('div', { class: 'row' }, label('Delivery issue', reason), label('Language', language)),
-      el('div', { class: 'row' }, demo), feedback),
+      el('div', { class: 'row' }, demo, link('Run full operations locally', '/setup')), feedback),
     el('section', { class: 'panel stack' }, el('h2', {}, 'How to try the demo'),
       el('ol', { class: 'walkthrough' },
         el('li', {}, 'Choose a delivery issue and language, then select Start demo.'),
         el('li', {}, 'Open customer chat in the next screen. Send a request and confirm the proposed outcome.'),
         el('li', {}, 'Return to the demo operations tab to see the conversation and shipment timeline. Try Take over to reply as an operator.')))));
+}
+
+function setup() {
+  const code = value => el('pre', { class: 'setup-code' }, el('code', {}, value));
+  screen('Local setup', el('main', { class: 'frame stack' },
+    el('section', { class: 'panel stack' },
+      el('h1', {}, 'Run the full operations console'),
+      el('p', {}, 'Run your own instance with your own TMS sandbox and password. This gives you the complete queue, filters, metrics, brand settings, and operator controls.'),
+      el('p', {}, 'You need Node.js 24, Git, and a terminal. Run the following commands on your computer.'),
+      el('h2', {}, '1. Get the project'),
+      code('git clone https://github.com/AdityaB1007/dellivery-ndr-rescue.git\ncd dellivery-ndr-rescue\nnpm install\ncp .env.example .env'),
+      el('h2', {}, '2. Create your sandbox tenant'),
+      el('p', {}, 'Create a tenant using the TMS sandbox. Copy the returned API key into your local .env file.'),
+      code('node -e "fetch(\'https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({name:\'Judge sandbox\'})}).then(r=>r.json()).then(console.log)"'),
+      el('p', {}, 'Keep the returned API key private. You can also create a tenant through the TMS documentation page.'),
+      el('h2', {}, '3. Configure .env'),
+      el('p', {}, 'Set TMS_API_KEY to your sandbox key. Set APP_SECRET to a random value of at least 32 characters and choose your own OPS_PASSWORD. Leave DATABASE_URL empty to use local SQLite.'),
+      el('p', {}, 'Optional: set GROQ_API_KEY to enable the model fallback.'),
+      el('h2', {}, '4. Start the app'),
+      code('npm run local'),
+      el('p', {}, 'Keep the terminal running. Then open the local console and sign in with any operator name and your chosen OPS_PASSWORD.'),
+      el('div', { class: 'row' },
+        el('a', { href: 'http://127.0.0.1:3000/ops', class: 'button primary', target: '_blank', rel: 'noopener noreferrer' }, 'Open local operations'),
+        el('a', { href: 'https://github.com/AdityaB1007/dellivery-ndr-rescue#run-the-local-instance', class: 'button', target: '_blank', rel: 'noopener noreferrer' }, 'View setup in README'))),
+    link('Back to demo', '/')));
 }
 
 async function demoOps(id) {
@@ -531,6 +556,7 @@ async function ops() {
 }
 
 if (location.pathname === '/ops') void ops();
+else if (location.pathname === '/setup') setup();
 else if (location.pathname.startsWith('/demo/')) void demoOps(location.pathname.split('/')[2] ?? '');
 else if (location.pathname.startsWith('/chat/')) void chat(location.pathname.split('/')[2] ?? '');
 else void home();

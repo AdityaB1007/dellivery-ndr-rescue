@@ -31,7 +31,7 @@ const server = createServer(async (req, res) => {
       }
       response = await handle(new Request(url, options));
     } else {
-      const asset = staticAssets[url.pathname] ?? (url.pathname === '/ops' || url.pathname.startsWith('/chat/')
+      const asset = staticAssets[url.pathname] ?? (url.pathname === '/ops' || url.pathname === '/setup' || url.pathname.startsWith('/chat/')
         ? ['index.html', 'text/html; charset=utf-8'] : undefined);
       response = asset
         ? new Response(await readFile(new URL(`../public/${asset[0]}`, import.meta.url)), { headers: { 'Content-Type': asset[1] } })
