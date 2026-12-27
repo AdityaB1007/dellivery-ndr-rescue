@@ -218,6 +218,16 @@ test('public demo creates an isolated chat and does not expose the tenant key', 
   assert.equal((await h.rescue.queue('demo-private-key')).total, 0);
 });
 
+test('public demo rate limit returns the actual remaining wait', async t => {
+  const h = await createAgentHarness();
+  t.after(() => h.store.close());
+  await h.store.tx(tx => tx.put('system', 'demo_starts', 'system', { times: Array(90).fill(Date.now() - 1000) }));
+  const handle = createHandler({ store: h.store, rescue: h.rescue, tms: h.tms, demoKey: 'demo-private-key' });
+  const response = await call(handle, '/api/demo/start', {});
+  assert.equal(response.status, 429);
+  assert.ok(Number(response.headers.get('retry-after')) > 3500);
+});
+
 test('release resumes the last unanswered customer message without duplicating it', async t => {
   const ndr = sample('handoff-resume');
   const h = await createAgentHarness({ initial: [ndr] });
