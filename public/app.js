@@ -22,6 +22,7 @@ const alerts = {
   write_in_progress: 'The update is still processing. Please retry shortly.',
   tms_response_unavailable: 'The transport system has not confirmed the update. Please retry shortly.',
   demo_busy: 'The demo is busy. Please try again later.',
+  workspace_busy: 'The judging workspace limit has been reached. Please try again later.',
   invalid_demo_scenario: 'Choose a valid delivery issue and language.'
 };
 
@@ -81,6 +82,17 @@ function every(ms, fn) {
 
 function home() {
   const feedback = note();
+  const workspace = button('Start full workspace', async () => {
+    workspace.disabled = true;
+    feedback.textContent = '';
+    try {
+      await request('/api/ops/workspace', { method: 'POST', body: {} });
+      location.href = '/ops';
+    } catch (error) {
+      feedback.textContent = displayError(error);
+      workspace.disabled = false;
+    }
+  }, true);
   const reason = select(['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']);
   const language = select(['en', 'hinglish', 'hi', 'ta']);
   reason.setAttribute('aria-label', 'Delivery issue');
@@ -112,7 +124,10 @@ function home() {
       el('h1', {}, 'Get failed deliveries moving again.'),
       el('p', {}, 'Choose a delivery issue and language to explore a small queue of synthetic shipments.'),
       el('div', { class: 'row' }, label('Delivery issue', reason), label('Language', language)),
-      el('div', { class: 'row' }, demo, link('Run full operations locally', '/setup')), feedback),
+      el('div', { class: 'row' }, workspace, demo, link('Run full operations locally', '/setup')), feedback),
+    el('section', { class: 'panel stack' },
+      el('h2', {}, 'Full judging workspace'),
+      el('p', {}, 'Start an independent TMS sandbox workspace to explore the full operations queue, filters, metrics, brand settings, conversations, and write-backs. Shipments load progressively. Each workspace expires after eight hours.')),
     el('section', { class: 'panel stack' }, el('h2', {}, 'How to try the demo'),
       el('ol', { class: 'walkthrough' },
         el('li', {}, 'Choose a delivery issue and language, then select Start demo.'),
@@ -371,6 +386,7 @@ async function ops() {
   const queue = el('div', { class: 'queue-list' });
   const detail = el('div', { class: 'panel panel-empty muted' }, 'Select a conversation to review.');
   const failure = note();
+  const workspaceInfo = el('p', { class: 'muted', role: 'status' });
   const count = el('span', { class: 'muted' });
   const previous = button('Previous', () => { if (page > 1) { page--; void refreshQueue(); } });
   const next = button('Next', () => { page++; void refreshQueue(); });
@@ -394,6 +410,11 @@ async function ops() {
       if (until.value) params.set('to', `${until.value}T00:00:00+05:30`);
       const data = await request('/api/ops/queue?' + params);
       operator = data.operator;
+      workspaceInfo.textContent = data.workspace
+        ? data.workspace.status === 'ready'
+          ? `Independent judging workspace · ${data.workspace.imported} NDRs loaded.`
+          : `Independent judging workspace · ${data.workspace.imported} NDRs loaded. ${data.workspace.error ? 'TMS temporarily unavailable; import will retry.' : 'Import continues in the background.'}`
+        : '';
       const selection = brand.value;
       const options = [''].concat(data.brands);
       if ([...brand.options].map(x => x.value).join('\n') !== options.join('\n')) {
@@ -408,7 +429,7 @@ async function ops() {
         el('span', {}, row.brand, el('small', {}, `${getWord(row.reason)} · ${getWord(row.language)}`)), badge(row.status)));
       queue.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted' }, 'No conversations match these filters.')]));
       const pollError = data.health.pollError;
-      failure.textContent = data.health.worker && Date.now() - data.health.worker.at < 90_000
+      failure.textContent = data.workspace ? '' : data.health.worker && Date.now() - data.health.worker.at < 90_000
         ? (pollError && pollError.at > (data.health.poll?.at ?? 0)
           ? `TMS poll interrupted (${pollError.code.replaceAll('_', ' ')}). The worker will retry from page ${data.health.pollCursor?.page ?? 1}.`
           : '')
@@ -544,7 +565,7 @@ async function ops() {
         el('li', {}, 'Open its customer chat to try a conversation. Return here to see updates.'),
         el('li', {}, 'Select Take over to reply or record a confirmed outcome. Select Release to return the conversation to the agent.'),
         el('li', {}, 'Use the filters, metrics, and brand configuration to explore the wider queue.')))),
-    metrics, statsNote, failure,
+    workspaceInfo, metrics, statsNote, failure,
     el('div', { class: 'ops-grid' },
       el('section', { class: 'panel stack' }, el('h2', {}, 'Conversation queue'), el('div', { class: 'filters' }, status, brand, reason, language),
         el('div', { class: 'row' }, label('From (IST)', from), label('Before (IST)', until)), queue, el('div', { class: 'row spread' }, count, el('div', { class: 'row' }, previous, next))),

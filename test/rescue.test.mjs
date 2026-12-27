@@ -7,6 +7,7 @@ import { createHandler } from '../lib/http.mjs';
 import { createGroq } from '../lib/agent.mjs';
 import { summarize } from '../lib/rescue.mjs';
 import { writeMatches } from '../lib/tms.mjs';
+import { createWorkspace, importWorkspacePage } from '../lib/workspace.mjs';
 
 const sample = id => demoEvent({ id, now: baseline });
 const key = 'AUTH-test';
@@ -22,6 +23,95 @@ function call(handle, path, body) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   }));
 }
+
+test('judge workspaces import records and isolate ops and brand settings', async t => {
+  const event = sample('workspace-record');
+  const h = await createAgentHarness({ initial: [event] });
+  t.after(() => h.store.close());
+  let number = 0;
+  const tms = { ...h.tms, createWorkspace: async () => 'workspace-key-' + ++number };
+  const runtime = { store: h.store, rescue: h.rescue, security: h.security, tms, workspaceEnabled: true };
+  const handle = createHandler(runtime);
+  const first = await call(handle, '/api/ops/workspace', {});
+  const second = await call(handle, '/api/ops/workspace', {});
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  const firstCookie = first.headers.get('set-cookie').split(';')[0];
+  const secondCookie = second.headers.get('set-cookie').split(';')[0];
+  await importWorkspacePage(runtime);
+  await importWorkspacePage(runtime);
+  const get = (path, cookie) => handle(new Request('https://local.test' + path, { headers: { cookie } }));
+  const firstQueue = await (await get('/api/ops/queue', firstCookie)).json();
+  const secondQueue = await (await get('/api/ops/queue', secondCookie)).json();
+  assert.equal(firstQueue.total, 1);
+  assert.equal(secondQueue.total, 1);
+  assert.equal(firstQueue.workspace.status, 'ready');
+  assert.notEqual(firstQueue.rows[0].id, secondQueue.rows[0].id);
+  assert.equal((await get('/api/ops/conversations/' + firstQueue.rows[0].id, secondCookie)).status, 404);
+  const crossClaim = await handle(new Request('https://local.test/api/ops/conversations/' + firstQueue.rows[0].id + '/claim', {
+    method: 'POST', headers: { cookie: secondCookie, 'Content-Type': 'application/json' }, body: '{}'
+  }));
+  assert.equal(crossClaim.status, 404);
+  const brand = { tone: 'warm', languages: ['en'], actions: ['reattempt'] };
+  const save = await handle(new Request('https://local.test/api/ops/brands', {
+    method: 'PUT', headers: { cookie: firstCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ brand: 'Demo Brand', config: brand })
+  }));
+  assert.equal(save.status, 200);
+  assert.equal((await (await get('/api/ops/brands?brand=Demo%20Brand', firstCookie)).json()).tone, 'warm');
+  assert.equal((await (await get('/api/ops/brands?brand=Demo%20Brand', secondCookie)).json()).tone, 'standard');
+});
+
+test('workspace cleanup preserves uncertain TMS writes', async t => {
+  const h = await createAgentHarness();
+  t.after(() => h.store.close());
+  let now = baseline;
+  const tms = { ...h.tms, createWorkspace: async () => 'pending-workspace-key' };
+  const runtime = { store: h.store, rescue: h.rescue, security: h.security, tms };
+  const { workspace } = await createWorkspace(runtime, () => now);
+  await h.store.tx(tx => tx.put('operation', 'pending-write', workspace.tenant, { status: 'pending' }));
+  now = workspace.until + 1;
+  await importWorkspacePage(runtime, () => now);
+  const saved = await h.store.tx(tx => tx.get('workspace', workspace.id));
+  assert.equal(saved.status, 'expired');
+  assert.ok(saved.nextAt > now);
+  assert.ok(await h.store.tx(tx => tx.get('tenant', workspace.tenant)));
+});
+
+test('workspace import retries failures and cleans up after expiry', async t => {
+  const event = sample('workspace-retry');
+  const h = await createAgentHarness({ initial: [event] });
+  t.after(() => h.store.close());
+  let now = baseline;
+  let fail = true;
+  const tms = {
+    ...h.tms,
+    createWorkspace: async () => 'temporary-workspace-key',
+    page: async (...args) => {
+      if (fail) throw new Error('temporary failure');
+      return h.tms.page(...args);
+    }
+  };
+  const runtime = { store: h.store, rescue: h.rescue, security: h.security, tms };
+  const { workspace } = await createWorkspace(runtime, () => now);
+  await importWorkspacePage(runtime, () => now);
+  let saved = await h.store.tx(tx => tx.get('workspace', workspace.id));
+  assert.equal(saved.status, 'importing');
+  assert.equal(saved.page, 1);
+  assert.equal(saved.error, 'tms_unavailable');
+  fail = false;
+  now += 30_001;
+  await importWorkspacePage(runtime, () => now);
+  saved = await h.store.tx(tx => tx.get('workspace', workspace.id));
+  assert.equal(saved.status, 'ready');
+  assert.equal(saved.imported, 1);
+  assert.equal((await h.store.tx(tx => tx.list('conversation', workspace.tenant))).length, 1);
+  now = workspace.until + 1;
+  await importWorkspacePage(runtime, () => now);
+  assert.equal(await h.store.tx(tx => tx.get('workspace', workspace.id)), null);
+  assert.equal((await h.store.tx(tx => tx.list('conversation', workspace.tenant))).length, 0);
+  assert.equal(await h.store.tx(tx => tx.get('tenant', workspace.tenant)), null);
+});
 
 test('both grader hooks survive a response lost after commit', async t => {
   const ndr = sample('grader');

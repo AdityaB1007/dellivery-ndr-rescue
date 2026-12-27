@@ -1,41 +1,76 @@
 # Architecture
 
-```text
-TMS NDR feed --poll--> Vercel worker --persist--> Neon Postgres
-                            |                         |
-                            v                         v
-                  conversation orchestrator <--> web API
-                      |          |                  |
-                intent rules    jobs          customer web chat
-                and Groq        |             and ops console
-                      |         |
-                      +---- TMS write-back
+## Services and entry points
+
+```mermaid
+flowchart LR
+    TMS[TMS sandbox] -->|NDR polling| Worker[Background worker]
+    Judge[Judge] -->|independent workspace| Web[Next.js API]
+    Customer[Customer web chat] --> Web
+    Ops[Operations console] --> Web
+    Evaluator[Automated evaluator] -->|evaluation hooks| Web
+    Worker <--> DB[(Neon Postgres)]
+    Web <--> DB
+    Web --> Agent[Conversation orchestrator]
+    Agent --> Rules[Rules and validation]
+    Agent -->|fixed topic labels| Groq[Groq intent fallback]
+    Agent -->|confirmed writes| TMS
+    Worker -->|recover writes and status checks| TMS
 ```
 
-The worker resumes paginated polling at the last committed page. Customer turns go through language detection, intent handling and structured validation. The agent proposes an action and requires confirmation. TMS writes are stored before dispatch and retried with the same idempotency key. The public evaluation hooks use the same conversation logic and the key supplied by the evaluator. The local instance runs the same web handler and worker in one process and can store state in SQLite.
+The production web handler and daemon share Postgres. The local command runs the web server and worker together with SQLite or Postgres. The public workspace creates an independent official TMS sandbox tenant. Its feed imports progressively, so the first page is usable before the full scan completes. The short customer-chat demo uses a separate configured sandbox tenant. Evaluation hooks use the evaluator's own key and do not need an operator session.
 
-## Data model
-
-Neon stores records in a shared `records` table keyed by kind and identifier, with a scope, JSON body and optional due time. Sensitive conversation content and TMS tenant keys are encrypted in stored values. Relevant record kinds include:
-
-| Record | Purpose |
+| Entry point | Access and scope |
 | --- | --- |
-| tenant and conversation | Encrypted TMS credentials, shipment source, language, status and current state |
-| message and event | Encrypted transcript and shipment timeline metadata |
-| operation and turn | Durable action payload, idempotency key, retry state and request replay |
-| silence, handoff_reply and delivery_check | Scheduled reminders, resumed handoffs and final-status observations |
-| suppression and brand | Contact opt-out and per-brand languages, tone and actions |
-| budget, poll_cursor and system | Shared TMS request budget, polling checkpoint and worker health |
+| `/api/eval/conversations` and `/api/eval/conversations/{id}/messages` | Enabled by `ENABLE_EVAL_API`. Uses the evaluator-supplied TMS key and the required JSON contract. |
+| Customer chat | A shipment-specific bearer token is carried in the URL fragment and sent in the authorization header. |
+| Full judge workspace | A new TMS tenant, a scoped encrypted HTTP-only session and an eight-hour lifetime. Creation is limited to six per hour. |
+| Private operations | A configured password establishes an eight-hour operator session for the pilot tenant. |
 
-## Trade-offs
+## Conversation and write lifecycle
 
-- The free-standing web chat is allowed by the assignment and can be shared for a demo. It does not deliver a link or reminder to a customer who has not received the link.
-- The public customer-chat demo creates synthetic shipments in a separate sandbox tenant, uses shipment-scoped suppression and excludes demo conversations from the pilot ops queue. Public starts are limited to 90 shipments per hour.
-- Deterministic validation, templates and TMS execution limit what model output can change. Groq receives fixed topic labels, reducing exposure of private text but limiting its ability to interpret context.
-- The app tracks observed final shipment statuses for 30 days and shows coverage and uncertainty bounds. The dashboard counts NDR events, which can include multiple events per shipment. A comparable control and unique shipment outcomes are needed to measure return reduction.
-- The dashboard counts posted openers, opened chats, and customer replies separately. Cost per rescue reports the recorded pilot integration spend of ₹0 and an optional estimate supplied through `ESTIMATED_PILOT_RUPEES`.
-- Postgres transactions coordinate rate limits and durable state across the web service and worker. Vercel Hobby worker quotas and intermittent sandbox failures can delay background work.
-- STOP records tenant-wide contact suppression and its acknowledgement in one transaction. Reminders and operator replies check suppression before publishing. The worker retries the current shipment's TMS opt-out.
-- Customer links carry the access token in the URL fragment. The browser sends it in the authorization header. Customer data stays in the encrypted transcript.
+1. The worker imports an NDR and persists the encrypted source, opener, and timeline event. The full workspace imports 50 records per page and records its next page.
+2. A customer message is stored before interpretation. STOP is processed first. The normal path detects language, applies safety and intent rules, validates action fields, and asks the customer to confirm a proposed outcome.
+3. Confirmation records a durable operation containing the exact encrypted payload and idempotency key before sending to TMS. The worker can recover a pending operation after a restart.
+4. Acknowledged writes create a committed timeline event and confirmation message. After a lost response, the client retries with the same key and may inspect TMS state to reconcile. Duplicate prevention depends on the sandbox honoring its idempotency contract.
+5. A customer who says STOP receives one acknowledgement. The app persists contact suppression and retries the TMS opt-out. Human takeover pauses automated replies. Releasing an unanswered conversation queues its latest customer message.
 
-The exact grader endpoints and setup instructions are in [README.md](README.md). Current verification and limitations are in [docs/acceptance.md](docs/acceptance.md).
+The app schedules one reminder and then handoff, each after 30 minutes. A judge-workspace shipment starts that timer when its customer chat opens, because importing a record does not deliver a message to a customer.
+
+## Storage model
+
+Postgres uses a `records` table keyed by kind and identifier, with a scope, JSON body and optional due time. SQLite uses the same logical model. Stored customer messages, shipment source and TMS credentials are encrypted. Keyed identifiers scope shipments and contacts to their tenant.
+
+| Record kind | Responsibility |
+| --- | --- |
+| `tenant`, `conversation` | Encrypted TMS credential, shipment source, conversation state and ownership |
+| `message`, `event` | Encrypted transcript and per-shipment timeline metadata |
+| `operation`, `turn` | Write intent, encrypted payload, idempotency key, leases and replay results |
+| `silence`, `handoff_reply`, `delivery_check` | Due reminders, released conversations and final-status observations |
+| `suppression`, `brand` | Contact opt-out and per-brand tone, languages and actions |
+| `budget`, `poll_cursor`, `workspace` | Per-tenant request budget, polling checkpoint, judge import state and expiry |
+
+Workspace brands, shipments, conversations, opt-outs and TMS actions are scoped to the workspace tenant. An expired workspace is removed from the application database once no TMS write is pending. The external sandbox tenant is managed by the sandbox provider.
+
+## Failures and observability
+
+| Failure | Behavior |
+| --- | --- |
+| TMS 429 or 5xx | The client respects the shared per-key request budget and retries with backoff. Pending writes remain durable. |
+| TMS write response lost | The same operation key is reused. A shipment read-back can reconcile a matching outcome. |
+| Worker interruption | Pending operations and workspace import leases become eligible for another attempt. The pilot feed resumes from its committed page. |
+| Unserviceable PIN or invalid slot | The agent requests a correction and does not commit the invalid action. |
+| No customer response | One in-chat reminder is followed by handoff to the desk. |
+| STOP or human takeover during a turn | Suppression and ownership are checked before publication and dispatch. An already-dispatched external request cannot be recalled. |
+
+The ops timeline records decisions and write events. Worker heartbeat, polling errors and outstanding jobs are visible in ops. Customer chat links are bearer capabilities and should be shared only with the intended recipient.
+
+## Trade-offs and measurement
+
+- The web chat is an allowed demo channel. Links and reminders are not delivered to a customer's phone by this project.
+- Deterministic templates and validation constrain model behavior. Groq receives topic labels rather than customer text, which reduces data exposure but loses context. Its impact on unseen multilingual conversations has not been established.
+- The 300 supplied conversations were used during development. The separately authored challenge set is synthetic and is not an independently annotated customer sample.
+- Final outcomes are checked for 30 days. The dashboard reports known outcomes and bounds for unknowns. It counts NDR events, including repeated events for a shipment. A comparable control group and unique-shipment follow-up are necessary to measure a reduction in RTO.
+- The worker uses a shared Postgres request budget per TMS key. Sandbox outages, free-tier quotas and the single workspace import worker can delay imports. Six new workspaces are permitted per hour.
+
+See [README.md](README.md) for setup and the evaluator contract and [docs/acceptance.md](docs/acceptance.md) for measured checks.
