@@ -8,6 +8,6 @@ export default {
     ] }];
   },
   async rewrites() {
-    return [{ source: '/', destination: '/index.html' }, { source: '/ops', destination: '/index.html' }, { source: '/chat/:token', destination: '/index.html' }];
+    return [{ source: '/', destination: '/index.html' }, { source: '/ops', destination: '/index.html' }, { source: '/chat/:token', destination: '/index.html' }, { source: '/demo/:token', destination: '/index.html' }];
   }
 };

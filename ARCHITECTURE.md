@@ -30,6 +30,7 @@ Neon stores records in a shared `records` table keyed by kind and identifier, wi
 ## Trade-offs
 
 - The free-standing web chat is allowed by the assignment and can be shared for a demo. It does not deliver a link or reminder to a customer who has not received the link.
+- The public customer-chat demo creates a fresh synthetic shipment in a separate sandbox tenant, uses shipment-scoped suppression and excludes demo conversations from the pilot ops queue. Public starts are limited to 30 per hour.
 - Deterministic validation, templates and TMS execution limit what model output can change. Groq receives fixed topic labels, reducing exposure of private text but limiting its ability to interpret context.
 - The app tracks observed final shipment statuses for 30 days and shows coverage and uncertainty bounds. The dashboard counts NDR events, which can include multiple events per shipment. A comparable control and unique shipment outcomes are needed to measure return reduction.
 - Postgres transactions coordinate rate limits and durable state across the web service and worker. Vercel Hobby worker quotas and intermittent sandbox failures can delay background work.

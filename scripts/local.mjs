@@ -27,7 +27,7 @@ const server = createServer(async (req, res) => {
       }
       response = await handle(new Request(url, options));
     } else {
-      const asset = staticAssets[url.pathname] ?? (url.pathname === '/ops' || url.pathname.startsWith('/chat/') ? staticAssets['/'] : undefined);
+      const asset = staticAssets[url.pathname] ?? (url.pathname === '/ops' || url.pathname.startsWith('/chat/') || url.pathname.startsWith('/demo/') ? staticAssets['/'] : undefined);
       response = asset
         ? new Response(await readFile(new URL(`../public/${asset[0]}`, import.meta.url)), { headers: { 'Content-Type': asset[1] } })
         : new Response('Not found', { status: 404 });

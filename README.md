@@ -4,7 +4,9 @@ A failed shipment enters a WhatsApp-style web inbox through the TMS poller. The 
 
 ## Live sandbox demo
 
-Open [the deployed app](https://dellivery-ndr-rescue-sage.vercel.app/) and choose **Open operations**. Sign in using an operator name and the configured deployment `OPS_PASSWORD`. In the queue, open an eligible conversation and select **Open chat** to access its shareable customer link. Share that link with the person playing the customer. Ask them to propose a delivery slot and confirm it. The ops conversation displays the resulting TMS write and timeline.
+Open [the deployed app](https://dellivery-ndr-rescue-sage.vercel.app/) and select **Try customer chat**. This opens a fresh synthetic shipment in a separate TMS sandbox tenant and shows its demo operations view. Open its customer chat in another tab, propose a delivery slot, and confirm it to exercise the agent, timeline, and sandbox write-back without an ops login. The demo operations view supports takeover, release, replies and confirmed outcomes for that synthetic shipment.
+
+To inspect the full operations queue, select **Open operations** and sign in using an operator name and the configured deployment `OPS_PASSWORD`. An operator can open and share a shipment's customer chat, take over, and inspect the TMS write timeline.
 
 The web chat link is shared manually. Creating a chat does not establish message delivery to the customer. A real rollout needs an approved delivery channel.
 
@@ -79,6 +81,7 @@ See the [discovery note](docs/discovery.md) and the [acceptance report](docs/acc
 1. Create a dedicated TMS sandbox tenant with `POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants` and a JSON body such as `{"name":"Dellivery NDR Rescue demo"}`. Use a different tenant for live grader verification.
 2. In a network-enabled checkout, run `npm install`, commit the generated lockfile, run `npm test` and `npm run build`, then publish the code to a new public GitHub Free repository. Keep the client brief, kickoff transcript, original data, local database, and credentials out of version control.
 3. Import the repo into Vercel Hobby. Set Next.js and Node 24 for the production deployment. Add a Neon Free Postgres connection string with permission to create the `records` table. Configure `DATABASE_URL`, a random `APP_SECRET` of at least 32 characters, a strong `OPS_PASSWORD`, the pilot `TMS_API_KEY`, and a free `GROQ_API_KEY` in Vercel Production environment variables. Keep `DEMO_MODE=false` and set `ENABLE_EVAL_API=true` for the grader deployment. The production deployment starts the 1 GiB daemon defined in `vercel.json`. Check `/api/health` for advancing `workerAt` and `polledAt` values.
+   To enable the public customer-chat demo, create a separate TMS sandbox tenant and set its key as `DEMO_TMS_API_KEY`. The demo is limited to 30 starts per hour and its conversations are excluded from the pilot ops queue.
 4. The public grader routes use the JSON formats below. Test them without Vercel login or a protection-bypass header. The ops console uses its separate sign-in. A booth demo can open a fresh shipment from the queue and share its customer link.
 5. Run `npm run live:check` with `LIVE_APP_URL`, `LIVE_EVAL_TMS_KEY`, and, if needed, `LIVE_CHECK_PINCODE` for a serviceable six-digit PIN. This creates synthetic NDRs in the challenge sandbox and inspects the real shipment timeline for the five write outcomes. Run `npm run live:check -- --worker` with `LIVE_APP_URL`, `LIVE_PILOT_TMS_KEY` (the daemon's sandbox tenant), and `LIVE_OPS_PASSWORD`. Close all app tabs during the worker check. It takes about 70 minutes at the real timer settings and checks for one reminder and ops handoff. Publish the result only after both gates pass.
 

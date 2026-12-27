@@ -190,6 +190,31 @@ test('normal chat tokens, disabled eval routes, and operator takeover are enforc
   assert.equal((await h.rescue.view(c.id, { share: c.share })).status, 'open');
 });
 
+test('public demo creates an isolated chat and does not expose the tenant key', async t => {
+  const event = sample('public-demo');
+  const h = await createAgentHarness({ initial: [event] });
+  t.after(() => h.store.close());
+  const tms = { ...h.tms, createDemo: async () => event.awb };
+  const handle = createHandler({ store: h.store, rescue: h.rescue, tms, demoKey: 'demo-private-key' });
+  const response = await call(handle, '/api/demo/start', {});
+  assert.equal(response.status, 200);
+  const { path } = await response.json();
+  assert.match(path, /^\/demo\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/);
+  assert.doesNotMatch(path, /demo-private-key|AUTH-test/);
+  const [chatPath, token] = path.split('#');
+  const id = chatPath.split('/').at(-1);
+  const view = await h.rescue.demoView(id, token);
+  assert.equal(view.status, 'open');
+  await assert.rejects(h.rescue.demoView(id, 'wrong-token'), { status: 404 });
+  await h.rescue.demoOperate(id, token, 'claim', {});
+  const reply = await h.rescue.receive(id, 'Tomorrow morning please', { share: token });
+  assert.equal(reply.messages.length, 0);
+  await h.rescue.demoOperate(id, token, 'release', {});
+  await h.rescue.runDue();
+  assert.match((await h.rescue.demoView(id, token)).messages.at(-1).text, /confirm/i);
+  assert.equal((await h.rescue.queue('demo-private-key')).total, 0);
+});
+
 test('release resumes the last unanswered customer message without duplicating it', async t => {
   const ndr = sample('handoff-resume');
   const h = await createAgentHarness({ initial: [ndr] });

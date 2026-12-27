@@ -20,7 +20,8 @@ const alerts = {
   address_incomplete: 'Enter the house or street address, landmark, and city.',
   tms_rate_limited: 'The transport system is busy. Please try again shortly.',
   write_in_progress: 'The update is still processing. Please retry shortly.',
-  tms_response_unavailable: 'The transport system has not confirmed the update. Please retry shortly.'
+  tms_response_unavailable: 'The transport system has not confirmed the update. Please retry shortly.',
+  demo_busy: 'The demo is busy. Please try again later.'
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -79,11 +80,23 @@ function every(ms, fn) {
 
 async function home() {
   const samples = el('div', { class: 'demo-links' });
+  const feedback = note();
+  const demo = button('Try customer chat', async () => {
+    demo.disabled = true;
+    feedback.textContent = '';
+    try {
+      const result = await request('/api/demo/start', { method: 'POST', body: {} });
+      location.href = result.path;
+    } catch (error) {
+      feedback.textContent = displayError(error);
+      demo.disabled = false;
+    }
+  }, true);
   screen('NDR Rescue', el('main', { class: 'frame stack' },
     el('section', { class: 'hero' },
       el('h1', {}, 'Get failed deliveries moving again.'),
-      el('p', {}, 'Open the operations queue or use the shipment chat link from your operator.'),
-      el('div', { class: 'row' }, link('Open operations', '/ops', 'button primary'))),
+      el('p', {}, 'Try a synthetic delivery conversation or open the operations queue.'),
+      el('div', { class: 'row' }, demo, link('Open operations', '/ops')), feedback),
     samples));
   try {
     const data = await request('/api/demo');
@@ -91,6 +104,86 @@ async function home() {
   } catch {
     // Sample links exist only when the synthetic demo is enabled.
   }
+}
+
+async function demoOps(id) {
+  const token = location.hash.slice(1);
+  const banner = el('div', { class: 'row spread' });
+  const messages = el('div', { class: 'chat-body', role: 'log', 'aria-label': 'Shipment messages' });
+  const timeline = el('ul', { class: 'timeline' });
+  const controls = el('div', { class: 'stack' });
+  const feedback = note();
+  let lastState;
+  async function command(name, body = {}) {
+    try {
+      await request(`/api/demo/conversations/${id}/${name}`, { method: 'POST', body, token });
+      feedback.textContent = '';
+      await refresh();
+    } catch (error) {
+      feedback.textContent = displayError(error);
+    }
+  }
+  function renderControls(data) {
+    if (['closed', 'resolved', 'opted_out'].includes(data.status)) {
+      controls.replaceChildren();
+      return;
+    }
+    if (!data.owner) {
+      controls.replaceChildren(button('Take over', () => void command('claim'), true));
+      return;
+    }
+    const reply = el('textarea', { placeholder: 'Write a reply', 'aria-label': 'Operator reply', maxlength: 1300 });
+    const send = button('Send reply', async () => {
+      if (!reply.value.trim()) return;
+      await command('reply', { text: reply.value });
+      reply.value = '';
+    }, true);
+    const action = select(data.allowedActions, 'Select an action', drawFields);
+    const fields = el('div', { class: 'field-grid' });
+    const apply = el('button', { type: 'submit' }, 'Apply confirmed outcome');
+    function drawFields() {
+      const field = (name, caption, type = 'text') => label(caption, el('input', { name, type, required: true }));
+      const slots = select(['morning', 'afternoon', 'evening']);
+      slots.name = 'slot';
+      const reasons = select(['customer_refused', 'not_ordered']);
+      reasons.name = 'reason';
+      fields.replaceChildren(...(action.value === 'reattempt' ? [field('date', 'Delivery date (IST)', 'date'), label('Time slot', slots)]
+        : action.value === 'address_update' ? [field('line1', 'House or street'), field('landmark', 'Landmark'), field('city', 'City'), field('pincode', 'Pincode')]
+        : action.value === 'rto' ? [label('Return reason', reasons)] : []));
+      apply.disabled = !action.value;
+    }
+    drawFields();
+    const actionForm = el('form', { class: 'stack', onsubmit: async event => {
+      event.preventDefault();
+      await command('action', { action: action.value, body: Object.fromEntries(new FormData(event.currentTarget)) });
+    } }, action, fields, apply);
+    controls.replaceChildren(reply, el('div', { class: 'row' }, send, button('Release', () => void command('release'))),
+      el('details', {}, el('summary', {}, 'Write a confirmed outcome'), actionForm));
+  }
+  async function refresh() {
+    try {
+      const data = await request(`/api/demo/conversations/${id}`, { token });
+      const chatLink = `/chat/${id}#${token}`;
+      banner.replaceChildren(el('div', {}, el('h2', {}, 'Synthetic shipment'), el('small', {}, getWord(data.reason))),
+        el('div', { class: 'row' }, badge(data.status), el('a', { href: chatLink, class: 'button', target: '_blank', rel: 'noopener noreferrer' }, 'Open customer chat')));
+      renderMessages(messages, data.messages);
+      timeline.replaceChildren(...data.timeline.map(item => el('li', {}, time(item.at), ' · ', item.type.replaceAll('_', ' '),
+        item.action ? ` · ${getWord(item.action)}` : '')));
+      const state = JSON.stringify([data.status, data.owner, data.allowedActions]);
+      if (state !== lastState) {
+        lastState = state;
+        renderControls(data);
+      }
+    } catch (error) {
+      feedback.textContent = displayError(error);
+    }
+  }
+  screen('Demo operations', el('main', { class: 'frame stack' },
+    el('p', {}, 'This demo contains one synthetic shipment. Open the customer chat in another tab to try the conversation.'),
+    el('section', { class: 'panel stack' }, banner, messages, controls, feedback,
+      el('details', { open: true }, el('summary', {}, 'Shipment timeline'), timeline))));
+  await refresh();
+  every(4000, refresh);
 }
 
 async function chat(segment) {
@@ -369,5 +462,6 @@ async function ops() {
 }
 
 if (location.pathname === '/ops') void ops();
+else if (location.pathname.startsWith('/demo/')) void demoOps(location.pathname.split('/')[2] ?? '');
 else if (location.pathname.startsWith('/chat/')) void chat(location.pathname.split('/')[2] ?? '');
 else void home();
