@@ -6,7 +6,7 @@ The pilot uses a shareable web chat. It supports the brief's allowed WhatsApp-st
 
 ## Judge access
 
-Each full judging workspace receives a new sandbox tenant and a scoped session. Its NDRs import progressively. This lets reviewers exercise queue and TMS actions without overwriting another reviewer's workspace. The application retains workspace records for eight hours and removes them afterward once pending writes settle. The sandbox provider owns the external tenant lifecycle. A six-per-hour creation limit protects the free deployment.
+Each full judging workspace receives a new sandbox tenant and a scoped session. Its NDRs import progressively. This lets reviewers exercise queue and TMS actions without overwriting another reviewer's workspace. The application retains workspace records for eight hours and removes them afterward once pending writes settle. The sandbox provider owns the external tenant lifecycle. To reduce free-tier load, at most two workspaces can be active, two can start in 24 hours and twelve in 30 days. The slower background worker can delay imports for hours; a full feed is not guaranteed before expiry.
 
 ## Conversation policy
 

@@ -24,7 +24,7 @@ The production web handler and daemon share Postgres. The local command runs the
 | --- | --- |
 | `/api/eval/conversations` and `/api/eval/conversations/{id}/messages` | Enabled by `ENABLE_EVAL_API`. Uses the evaluator-supplied TMS key and the required JSON contract. |
 | Customer chat | A shipment-specific bearer token is carried in the URL fragment and sent in the authorization header. |
-| Full judge workspace | A new TMS tenant, a scoped encrypted HTTP-only session and an eight-hour lifetime. Creation is limited to six per hour. |
+| Full judge workspace | A new TMS tenant, a scoped encrypted HTTP-only session and an eight-hour lifetime. At most two may be active, two may be created in 24 hours and twelve in 30 days. |
 | Private operations | A configured password establishes an eight-hour operator session for the pilot tenant. |
 
 ## Conversation and write lifecycle
@@ -35,7 +35,7 @@ The production web handler and daemon share Postgres. The local command runs the
 4. Acknowledged writes create a committed timeline event and confirmation message. After a lost response, the client retries with the same key and may inspect TMS state to reconcile. Duplicate prevention depends on the sandbox honoring its idempotency contract.
 5. A customer who says STOP receives one acknowledgement. The app persists contact suppression and retries the TMS opt-out. Human takeover pauses automated replies. Releasing an unanswered conversation queues its latest customer message.
 
-The app schedules one reminder and then handoff, each after 30 minutes. A judge-workspace shipment starts that timer when its customer chat opens, because importing a record does not deliver a message to a customer.
+The app schedules one reminder and then handoff, each due after 30 minutes. Pilot and judge-workspace shipments start the timer when their customer chat opens, because importing a record does not deliver a message to a customer. The deployed worker sleeps for 20 minutes between batches, so reminders, handoffs, retry recovery and imports can run later than their due time; this is not a strict 30-minute service guarantee. The local worker runs continuously.
 
 ## Storage model
 
@@ -71,6 +71,6 @@ The ops timeline records decisions and write events. Worker heartbeat, polling e
 - Deterministic templates, validation and explicit confirmation constrain model behavior. Groq receives an ordered allowlisted projection, topic labels and the pending action type; unknown words, numbers, URLs and email addresses are replaced before transmission. This reduces exposure but cannot guarantee that every allowed word is non-identifying, and omitted context may alter meaning. Model-produced date and slot candidates remain proposals, not consent. Accuracy on independently collected multilingual conversations is unmeasured.
 - The 300 supplied conversations were used during development. The separately authored challenge set is synthetic and is not an independently annotated customer sample.
 - Final outcomes are checked for 30 days. The dashboard reports known outcomes and bounds for unknowns. It counts NDR events, including repeated events for a shipment. A comparable control group and unique-shipment follow-up are necessary to measure a reduction in RTO.
-- The worker uses a shared Postgres request budget per TMS key. Sandbox outages, free-tier quotas and the single workspace import worker can delay imports. Six new workspaces are permitted per hour.
+- The worker limits TMS requests per key; this is not a Neon compute budget. The deployed worker processes bounded batches and then remains idle for 20 minutes to allow Neon to suspend, but interactive traffic and provider scaling can still exhaust free quotas. Importing a full workspace can take hours and may not finish before its eight-hour expiry, especially with multiple workspaces. See [free-tier operations](docs/free-tier-operations.md).
 
 See [README.md](README.md) for setup and the evaluator contract and [docs/acceptance.md](docs/acceptance.md) for measured checks.

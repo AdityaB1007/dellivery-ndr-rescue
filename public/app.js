@@ -21,7 +21,7 @@ const alerts = {
   tms_rate_limited: 'The transport system is busy. Please try again shortly.',
   write_in_progress: 'The update is still processing. Please retry shortly.',
   tms_response_unavailable: 'The transport system has not confirmed the update. Please retry shortly.',
-  workspace_busy: 'The judging workspace limit has been reached. Please try again later.'
+  workspace_busy: 'The workspace limit has been reached to protect the free database allowance. Please try again later or run a local instance.'
 };
 
 function el(tag, attrs = {}, ...children) {
@@ -74,8 +74,13 @@ function renderMessages(container, messages) {
     el('small', {}, item.author === 'customer' ? 'Customer' : item.author === 'operator' ? 'Ops desk' : 'Dellivery', ' · ', time(item.at)), item.text)));
   container.scrollTop = container.scrollHeight;
 }
+let lastInteraction = Date.now();
+for (const name of ['pointerdown', 'keydown', 'scroll', 'focus']) {
+  window.addEventListener(name, () => { lastInteraction = Date.now(); }, { passive: true });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lastInteraction = Date.now(); });
 function every(ms, fn) {
-  setInterval(() => { if (!document.hidden) void fn(); }, ms);
+  setInterval(() => { if (!document.hidden && Date.now() - lastInteraction < 120_000) void fn(); }, ms);
 }
 
 function home() {
@@ -98,7 +103,7 @@ function home() {
       el('div', { class: 'row' }, workspace, link('Run full operations locally', '/setup')), feedback),
     el('section', { class: 'panel stack' },
       el('h2', {}, 'Full judging workspace'),
-      el('p', {}, 'Start an independent TMS sandbox workspace to explore the full operations queue, filters, metrics, brand settings, conversations, and write-backs. Shipments load progressively. Each workspace expires after eight hours.')),
+      el('p', {}, 'Start an independent TMS sandbox workspace to explore the full operations queue, filters, metrics, brand settings, conversations, and write-backs. Shipments load in limited batches and the full import can take several hours. Each workspace expires after eight hours. To protect the free database allowance, workspace creation is limited.')),
     el('section', { class: 'panel stack' }, el('h2', {}, 'How to use the workspace'),
       el('ol', { class: 'walkthrough' },
         el('li', {}, 'Select Start full workspace and wait for shipments to load.'),
@@ -259,7 +264,7 @@ async function ops() {
       workspaceInfo.textContent = data.workspace
         ? data.workspace.status === 'ready'
           ? `Independent judging workspace · ${data.workspace.imported} NDRs loaded.`
-          : `Independent judging workspace · ${data.workspace.imported} NDRs loaded. ${data.workspace.error ? 'TMS temporarily unavailable; import will retry.' : 'Import continues in the background.'}`
+          : `Independent judging workspace · ${data.workspace.imported} NDRs loaded. ${data.workspace.error ? 'TMS temporarily unavailable; import will retry.' : 'Import runs in limited batches; using this page can help it progress.'}`
         : '';
       const selection = brand.value;
       const options = [''].concat(data.brands);
@@ -275,7 +280,10 @@ async function ops() {
         el('span', {}, row.brand, el('small', {}, `${getWord(row.reason)} · ${getWord(row.language)}`)), badge(row.status)));
       queue.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted' }, 'No conversations match these filters.')]));
       const pollError = data.health.pollError;
-      failure.textContent = data.workspace ? '' : data.health.worker && Date.now() - data.health.worker.at < 90_000
+      const workerHealthy = data.health.worker && (data.health.worker.mode === 'economy'
+        ? Date.now() < (data.health.worker.nextAt ?? 0) + 180_000
+        : Date.now() - data.health.worker.at < 90_000);
+      failure.textContent = data.workspace ? '' : workerHealthy
         ? (pollError && pollError.at > (data.health.poll?.at ?? 0)
           ? `TMS poll interrupted (${pollError.code.replaceAll('_', ' ')}). The worker will retry from page ${data.health.pollCursor?.page ?? 1}.`
           : '')

@@ -2,11 +2,11 @@
 
 ## Local instance cleanup
 
-The production build, 31 current regression tests, and all 300 supplied replay cases passed. A local HTTP smoke check with a stub TMS verified the redirect to operations, sign-in, queue access, and removal of the synthetic sample endpoint.
+The production build, 39 current regression tests, and all 300 supplied replay cases passed. A local HTTP smoke check with a stub TMS verified the redirect to operations, sign-in, queue access, and removal of the synthetic sample endpoint.
 
 ## Recorded verification
 
-- Thirty-one automated tests passed on Node 24. These cover the grader contract, seeded transient faults, concurrent confirmation, response lost after commit, the sandbox reschedule timeline format, a 40-page and 2,000-event poll, retry and restart behavior, reminder and handoff, cross-shipment STOP, tenant isolation, workspace import and expiry, pincode validation, takeover and release, model-input masking, multilingual slot corrections, and verified final-status metrics.
+- Thirty-nine automated tests passed on Node 24. These cover the grader contract, free-tier scheduling and workspace limits, seeded transient faults, concurrent confirmation, response lost after commit, the sandbox reschedule timeline format, a 40-page and 2,000-event poll, retry and restart behavior, reminder and handoff, cross-shipment STOP, tenant isolation, workspace import and expiry, pincode validation, takeover and release, model-input masking, multilingual slot corrections, and verified final-status metrics.
 - The HTTP smoke test reached the app and assets, saw the worker heartbeat, opened a Tamil customer chat, signed in to ops, loaded the queue, and completed a prepaid write through both grader hooks against the synthetic TMS.
 - After dependencies were installed, the Next.js production build completed and the production server served the home, ops, chat, and static asset routes locally.
 - The deterministic replay passed all 300 supplied cases against synthetic shipments. This is an in-pack result, with no model calls or live TMS writes.

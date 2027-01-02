@@ -1,0 +1,11 @@
+# Free-tier operations
+
+The deployed worker runs a bounded batch and then sleeps for 20 minutes without database queries. A batch checks due work, imports at most four workspace pages, and advances the pilot feed by at most one page. A 90-second budget is checked between operations; an in-flight TMS call, database operation or due-job batch may exceed it. The next batch begins after the sleep, not on an exact clock schedule. The local SQLite worker remains continuous.
+
+This enables a quiet Neon project to reach its five-minute inactivity timeout. It is not a hard compute, storage or transfer budget: interactive users, other clients, long operations, high compute allocation, and provider behavior can keep the database active or use the allowance. Check actual usage and the billing-period reset in Neon. On the free plan, quota exhaustion can suspend compute until the next billing period. No upgrade is automated.
+
+While an operator is actively viewing an importing workspace, a queue request can assist that workspace's import at most once per 30 seconds, using a database-backed throttle and the normal import lease. When no one is viewing it, progress waits for worker batches. Full import can take several hours or exceed the eight-hour session lifetime. To bound public work, at most two workspaces can be active, two can be started in a rolling 24-hour window and twelve in a rolling 30-day window. Historical starts from before this policy may not all be present in the counter. Workspace imports, delivery checks, pending write retries, reminders and handoffs can be delayed beyond their due times; do not promise strict 30-minute service.
+
+An unopened pilot or workspace chat has not received an opener. Its reminder timer begins only when the customer opens that chat. Old unopened pilot reminder jobs are cancelled. Open browser tabs stop automatic refresh after two minutes without user interaction; interact with the page or return to the tab to resume refresh.
+
+Neon's published free allowances and scale-to-zero behavior can change; consult [Neon plan limits](https://neon.com/docs/introduction/plans) and [scale to zero](https://neon.com/docs/introduction/scale-to-zero). The application TMS request limiter controls TMS calls, not Neon compute usage.
